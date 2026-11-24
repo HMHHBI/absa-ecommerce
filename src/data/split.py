@@ -73,7 +73,7 @@ if __name__ == "__main__":
     output_dir = Path(__file__).resolve().parents[2] / "data" / "processed"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    suffix = "" if args.domain == "laptop" else f"_{args.domain}"
+    suffix = f"_{args.domain}"
 
     train_path = output_dir / f"train{suffix}.csv"
     validation_path = output_dir / f"validation{suffix}.csv"

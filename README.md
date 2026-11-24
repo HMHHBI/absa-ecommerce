@@ -76,7 +76,7 @@ This command:
 - Creates an 80/20 train-validation split.
 - Groups identical sentence texts to prevent leakage.
 - Checks for sentence-text overlap.
-- Saves train.csv and validation.csv under data/processed/.
+- Saves train_laptop.csv and validation_laptop.csv under data/processed/.
 
 ## 7. Model Evaluations
 

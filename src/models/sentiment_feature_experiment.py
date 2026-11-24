@@ -138,7 +138,7 @@ def train_experimental_model(train_df, version):
 
 
 def evaluate_experiments(n_splits=5, random_state=42):
-    df = pd.read_csv(PROCESSED_DIR / "train.csv").reset_index(drop=True)
+    df = pd.read_csv(PROCESSED_DIR / "train_laptop.csv").reset_index(drop=True)
 
     splitter = StratifiedGroupKFold(
         n_splits=n_splits,

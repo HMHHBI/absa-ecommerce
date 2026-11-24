@@ -75,8 +75,8 @@ def prepare_dataset(
 
 
 if __name__ == "__main__":
-    train_df = prepare_dataset("train.csv")
-    validation_df = prepare_dataset("validation.csv")
+    train_df = prepare_dataset("train_laptop.csv")
+    validation_df = prepare_dataset("validation_laptop.csv")
     restaurant_df = prepare_dataset("train_restaurant.csv")
 
     print("Laptop training:", train_df.shape)

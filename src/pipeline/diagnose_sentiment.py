@@ -18,8 +18,8 @@ LABELS = ["positive", "negative", "neutral", "conflict"]
 
 
 def diagnose_sentiment():
-    train_df = pd.read_csv(PROCESSED_DIR / "train.csv")
-    validation_df = pd.read_csv(PROCESSED_DIR / "validation.csv")
+    train_df = pd.read_csv(PROCESSED_DIR / "train_laptop.csv")
+    validation_df = pd.read_csv(PROCESSED_DIR / "validation_laptop.csv")
 
     # Train the complete pipeline using training data only.
     pipeline = ABSAPipeline()

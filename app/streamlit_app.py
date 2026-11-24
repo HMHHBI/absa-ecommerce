@@ -28,7 +28,7 @@ from app.evaluation_data import (
     load_end_to_end_confusion_matrix,
 )
 
-TRAIN_DATA = PROJECT_ROOT / "data" / "processed" / "train.csv"
+TRAIN_DATA = PROJECT_ROOT / "data" / "processed" / "train_laptop.csv"
 
 LABELS = ["positive", "negative", "neutral", "conflict"]
 

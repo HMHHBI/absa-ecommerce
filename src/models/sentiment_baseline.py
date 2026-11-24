@@ -24,8 +24,8 @@ SUPPORTED_POLARITIES = {
 
 
 def load_datasets():
-    train_df = pd.read_csv(PROCESSED_DIR / "train.csv")
-    validation_df = pd.read_csv(PROCESSED_DIR / "validation.csv")
+    train_df = pd.read_csv(PROCESSED_DIR / "train_laptop.csv")
+    validation_df = pd.read_csv(PROCESSED_DIR / "validation_laptop.csv")
 
     return train_df, validation_df
 

@@ -41,8 +41,8 @@ def calculate_metrics(gold, predicted):
 def evaluate_pipeline():
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    train_df = pd.read_csv(PROCESSED_DIR / "train.csv")
-    validation_df = pd.read_csv(PROCESSED_DIR / "validation.csv")
+    train_df = pd.read_csv(PROCESSED_DIR / "train_laptop.csv")
+    validation_df = pd.read_csv(PROCESSED_DIR / "validation_laptop.csv")
 
     pipeline = ABSAPipeline()
     pipeline.fit(train_df)

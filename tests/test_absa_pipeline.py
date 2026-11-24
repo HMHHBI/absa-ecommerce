@@ -1,0 +1,370 @@
+import pandas as pd
+import pytest
+
+import src.pipeline.absa_pipeline as pipeline_module
+from src.pipeline.absa_pipeline import ABSAPipeline
+
+
+def test_fit_rejects_missing_columns():
+    pipeline = ABSAPipeline()
+    df = pd.DataFrame({"Sentence": ["Good screen"]})
+
+    with pytest.raises(ValueError, match="missing columns"):
+        pipeline.fit(df)
+
+
+def test_fit_rejects_empty_dataframe():
+    pipeline = ABSAPipeline()
+    df = pd.DataFrame(
+        columns=["Sentence", "from", "to", "polarity"]
+    )
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        pipeline.fit(df)
+
+
+def test_predict_rejects_non_string_input():
+    pipeline = ABSAPipeline()
+
+    with pytest.raises(TypeError, match="must be a string"):
+        pipeline.predict(123)
+
+
+def test_predict_rejects_empty_sentence():
+    pipeline = ABSAPipeline()
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        pipeline.predict("   ")
+
+
+def test_predict_requires_training():
+    pipeline = ABSAPipeline()
+
+    with pytest.raises(RuntimeError, match="not been trained"):
+        pipeline.predict("The screen is excellent.")
+
+
+def test_predict_returns_empty_aspects_when_none_found(monkeypatch):
+    pipeline = ABSAPipeline()
+    pipeline.aspect_model = object()
+    pipeline.sentiment_model = object()
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda sentence: [
+            {"token": "hello", "start": 0, "end": 5}
+        ],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "predict_sentence",
+        lambda model, tokens: ["O"],
+    )
+
+    result = pipeline.predict("hello")
+
+    assert result == {
+        "sentence": "hello",
+        "aspects": [],
+    }
+
+
+def test_predict_reconstructs_aspect_and_sentiment(monkeypatch):
+    class FakeSentimentModel:
+        def predict(self, features):
+            return ["positive"]
+
+    pipeline = ABSAPipeline()
+    pipeline.aspect_model = object()
+    pipeline.sentiment_model = FakeSentimentModel()
+
+    sentence = "screen works"
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda text: [
+            {"token": "screen", "start": 0, "end": 6},
+            {"token": "works", "start": 7, "end": 12},
+        ],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "predict_sentence",
+        lambda model, tokens: ["B-ASP", "O"],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_features",
+        lambda df: ["mock sentiment input"],
+    )
+
+    result = pipeline.predict(sentence)
+
+    assert result == {
+        "sentence": sentence,
+        "aspects": [
+            {
+                "term": "screen",
+                "from": 0,
+                "to": 6,
+                "sentiment": "positive",
+            }
+        ],
+    }
+
+
+def test_predict_rejects_bio_token_count_mismatch(monkeypatch):
+    pipeline = ABSAPipeline()
+    pipeline.aspect_model = object()
+    pipeline.sentiment_model = object()
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda sentence: [
+            {"token": "screen", "start": 0, "end": 6}
+        ],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "predict_sentence",
+        lambda model, tokens: ["B-ASP", "O"],
+    )
+
+    with pytest.raises(ValueError, match="length does not match"):
+        pipeline.predict("screen")
+
+
+def test_predict_rejects_incomplete_sentiment_predictions(monkeypatch):
+    class FakeSentimentModel:
+        def predict(self, features):
+            return ["positive"]
+
+    pipeline = ABSAPipeline()
+    pipeline.aspect_model = object()
+    pipeline.sentiment_model = FakeSentimentModel()
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda sentence: [
+            {"token": "screen", "start": 0, "end": 6},
+            {"token": "and", "start": 7, "end": 10},
+            {"token": "battery", "start": 11, "end": 18},
+        ],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "predict_sentence",
+        lambda model, tokens: ["B-ASP", "O", "B-ASP"],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_features",
+        lambda df: ["feature-1", "feature-2"],
+    )
+
+    with pytest.raises(ValueError, match="Sentiment predictions"):
+        pipeline.predict("screen and battery")
+
+
+def test_fit_trains_and_stores_both_models(monkeypatch):
+    fake_records = [{"sentence": "screen is good"}]
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+
+    calls = {}
+
+    def fake_prepare_sentence_records(df):
+        calls["prepare"] = df
+        return fake_records
+
+    def fake_train_aspect(records):
+        calls["aspect_train"] = records
+        return fake_aspect_model
+
+    def fake_train_sentiment(df):
+        calls["sentiment_train"] = df
+        return fake_sentiment_model
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_sentence_records",
+        fake_prepare_sentence_records,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_model",
+        fake_train_aspect,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        fake_train_sentiment,
+    )
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    pipeline = ABSAPipeline()
+    result = pipeline.fit(train_df)
+
+    assert result is pipeline
+    assert pipeline.aspect_model is fake_aspect_model
+    assert pipeline.sentiment_model is fake_sentiment_model
+
+    assert calls["prepare"] is train_df
+    assert calls["aspect_train"] is fake_records
+    assert calls["sentiment_train"] is train_df
+
+
+def test_distilbert_fit_loads_extractor_without_training_crf(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+    calls = {}
+
+    class FakeDistilBERTAspectExtractor:
+        def __init__(self):
+            calls["distilbert_initialized"] = True
+
+    fake_module = ModuleType(
+        "src.models.aspect_extraction_distilbert"
+    )
+    fake_module.DistilBERTAspectExtractor = (
+        FakeDistilBERTAspectExtractor
+    )
+
+    monkeypatch.setitem(
+        sys.modules,
+        "src.models.aspect_extraction_distilbert",
+        fake_module,
+    )
+
+    def unexpected_crf_call(*args, **kwargs):
+        raise AssertionError(
+            "CRF training must not run for the DistilBERT backend."
+        )
+
+    def fake_train_sentiment(df):
+        calls["sentiment_train"] = df
+        return fake_sentiment_model
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_sentence_records",
+        unexpected_crf_call,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_model",
+        unexpected_crf_call,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        fake_train_sentiment,
+    )
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    pipeline = ABSAPipeline(aspect_backend="distilbert")
+    result = pipeline.fit(train_df)
+
+    assert result is pipeline
+    assert isinstance(
+        pipeline.aspect_model,
+        FakeDistilBERTAspectExtractor,
+    )
+    assert calls["distilbert_initialized"] is True
+    assert calls["sentiment_train"] is train_df
+    assert pipeline.sentiment_model is fake_sentiment_model
+
+
+def test_distilbert_prediction_uses_extractor_and_sentiment(monkeypatch):
+    class FakeDistilBERTAspectExtractor:
+        def __init__(self):
+            self.received_sentence = None
+
+        def predict_sentence(self, sentence):
+            self.received_sentence = sentence
+            return ["B-ASP", "O"]
+
+    class FakeSentimentModel:
+        def predict(self, features):
+            return ["positive"]
+
+    sentence = "screen works"
+
+    aspect_model = FakeDistilBERTAspectExtractor()
+
+    pipeline = ABSAPipeline(aspect_backend="distilbert")
+    pipeline.aspect_model = aspect_model
+    pipeline.sentiment_model = FakeSentimentModel()
+
+    calls = {}
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda text: [
+            {"token": "screen", "start": 0, "end": 6},
+            {"token": "works", "start": 7, "end": 12},
+        ],
+    )
+
+    def fake_prepare_features(aspect_df):
+        calls["aspect_df"] = aspect_df
+        return ["mock sentiment features"]
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_features",
+        fake_prepare_features,
+    )
+
+    result = pipeline.predict(sentence)
+
+    assert aspect_model.received_sentence == sentence
+
+    assert calls["aspect_df"].to_dict("records") == [
+        {
+            "Sentence": sentence,
+            "from": 0,
+            "to": 6,
+        }
+    ]
+
+    assert result == {
+        "sentence": sentence,
+        "aspects": [
+            {
+                "term": "screen",
+                "from": 0,
+                "to": 6,
+                "sentiment": "positive",
+            }
+        ],
+    }
+
+
+def test_pipeline_rejects_unsupported_backend():
+    with pytest.raises(ValueError, match="Unsupported aspect backend"):
+        ABSAPipeline(aspect_backend="unknown")

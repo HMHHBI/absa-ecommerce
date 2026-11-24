@@ -1,0 +1,44 @@
+# Python virtual environments
+.venv/
+.venv-*/
+.venv_*/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Datasets
+data/raw/
+data/processed/
+data/interim/
+
+# Experiment artifacts
+artifacts/
+
+# Large model checkpoints
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.ckpt
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.log
+*.tmp

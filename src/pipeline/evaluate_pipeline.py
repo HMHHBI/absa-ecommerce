@@ -1,4 +1,5 @@
 
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -38,11 +39,21 @@ def calculate_metrics(gold, predicted):
     }
 
 
-def evaluate_pipeline():
+def evaluate_pipeline(domain="laptop"):
+    if domain not in {"laptop", "restaurant"}:
+        raise ValueError(
+            f"Unsupported domain: {domain!r}. "
+            "Choose 'laptop' or 'restaurant'."
+        )
+
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    train_df = pd.read_csv(PROCESSED_DIR / "train_laptop.csv")
-    validation_df = pd.read_csv(PROCESSED_DIR / "validation_laptop.csv")
+    train_df = pd.read_csv(
+        PROCESSED_DIR / f"train_{domain}.csv"
+    )
+    validation_df = pd.read_csv(
+        PROCESSED_DIR / f"validation_{domain}.csv"
+    )
 
     pipeline = ABSAPipeline()
     pipeline.fit(train_df)
@@ -167,22 +178,22 @@ def evaluate_pipeline():
 
     # Save evaluation artifacts.
     class_metrics_df.to_csv(
-        ARTIFACTS_DIR / "end_to_end_v0_joint_class_metrics.csv",
+        ARTIFACTS_DIR / f"end_to_end_v0_{domain}_joint_class_metrics.csv",
         index=False,
     )
 
     matched_df.to_csv(
-        ARTIFACTS_DIR / "end_to_end_v0_matched_predictions.csv",
+        ARTIFACTS_DIR / f"end_to_end_v0_{domain}_matched_predictions.csv",
         index=False,
     )
 
     confusion_df.to_csv(
-        ARTIFACTS_DIR / "end_to_end_v0_matched_confusion_matrix.csv",
+        ARTIFACTS_DIR / f"end_to_end_v0_{domain}_matched_confusion_matrix.csv",
     )
 
     # Console output.
     print("\n" + "=" * 65)
-    print("END-TO-END ABSA VALIDATION — V0")
+    print(f"END-TO-END ABSA VALIDATION — V0 — {domain.upper()}")
     print("=" * 65)
 
     print(f"Validation sentences: {validation_df['Sentence'].nunique()}")
@@ -226,4 +237,15 @@ def evaluate_pipeline():
 
 
 if __name__ == "__main__":
-    evaluate_pipeline()
+    parser = argparse.ArgumentParser(
+        description="Evaluate the Traditional ML ABSA pipeline."
+    )
+    parser.add_argument(
+        "--domain",
+        choices=["laptop", "restaurant"],
+        default="laptop",
+        help="Dataset domain to evaluate.",
+    )
+
+    args = parser.parse_args()
+    evaluate_pipeline(domain=args.domain)

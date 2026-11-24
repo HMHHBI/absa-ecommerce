@@ -1,11 +1,11 @@
 from pathlib import Path
+import math
 
 import pandas as pd
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline
-from sklearn.pipeline import FeatureUnion
+from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.metrics import (
     classification_report,
     confusion_matrix,
@@ -15,6 +15,13 @@ from sklearn.metrics import (
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 
+SUPPORTED_POLARITIES = {
+    "positive",
+    "negative",
+    "neutral",
+    "conflict",
+}
+
 
 def load_datasets():
     train_df = pd.read_csv(PROCESSED_DIR / "train.csv")
@@ -23,18 +30,108 @@ def load_datasets():
     return train_df, validation_df
 
 
+def _validate_feature_dataframe(df, require_polarity=False):
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("Input must be a pandas DataFrame.")
+
+    if df.empty:
+        raise ValueError("Input dataframe cannot be empty.")
+
+    required_columns = {"Sentence", "from", "to"}
+
+    if require_polarity:
+        required_columns.add("polarity")
+
+    missing = required_columns - set(df.columns)
+
+    if missing:
+        raise ValueError(
+            f"Dataframe is missing required columns: {sorted(missing)}"
+        )
+
+    if require_polarity:
+        if df["polarity"].isna().any():
+            raise ValueError("Polarity column contains missing values.")
+
+        if not df["polarity"].map(lambda value: isinstance(value, str)).all():
+            raise ValueError("Polarity labels must be strings.")
+
+        invalid_labels = set(df["polarity"].unique()) - SUPPORTED_POLARITIES
+
+        if invalid_labels:
+            raise ValueError(
+                f"Unsupported polarity labels: {sorted(invalid_labels)}"
+            )
+
+        if df["polarity"].nunique() < 2:
+            raise ValueError(
+                "Training requires at least two distinct polarity classes."
+            )
+
+    for index, row in df.iterrows():
+        sentence = row["Sentence"]
+
+        if not isinstance(sentence, str) or not sentence.strip():
+            raise ValueError(
+                f"Invalid or empty sentence at dataframe index {index}."
+            )
+
+        try:
+            start_value = float(row["from"])
+            end_value = float(row["to"])
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Aspect offsets must be numeric at dataframe index {index}."
+            ) from None
+
+        if (
+            not math.isfinite(start_value)
+            or not math.isfinite(end_value)
+            or not start_value.is_integer()
+            or not end_value.is_integer()
+        ):
+            raise ValueError(
+                f"Aspect offsets must be finite integers at dataframe index {index}."
+            )
+
+        start = int(start_value)
+        end = int(end_value)
+
+        if not 0 <= start < end <= len(sentence):
+            raise ValueError(
+                f"Invalid aspect offsets ({start}, {end}) "
+                f"at dataframe index {index}."
+            )
+
+        if "Aspect Term" in df.columns:
+            aspect = row["Aspect Term"]
+
+            if not isinstance(aspect, str) or not aspect:
+                raise ValueError(
+                    f"Invalid aspect term at dataframe index {index}."
+                )
+
+            if sentence[start:end] != aspect:
+                raise ValueError(
+                    f"Aspect term does not match sentence offsets "
+                    f"at dataframe index {index}."
+                )
+
+
 def prepare_features(df):
+    _validate_feature_dataframe(df)
+
     features = []
 
     for _, row in df.iterrows():
-        sentence = str(row["Sentence"])
+        sentence = row["Sentence"]
         start = int(row["from"])
         end = int(row["to"])
 
-        # Extract the original target aspect using character offsets
+        # Extract the original target aspect using character offsets.
         aspect = sentence[start:end]
 
-        # Mark the target aspect inside the sentence
+        # Mark the target aspect inside the sentence.
         marked_sentence = (
             sentence[:start] + " [ASP] " + aspect + " [/ASP] " + sentence[end:]
         )
@@ -45,9 +142,12 @@ def prepare_features(df):
 
 
 def train_baseline(train_df):
+    _validate_feature_dataframe(train_df, require_polarity=True)
+
     X_train = prepare_features(train_df)
     y_train = train_df["polarity"]
 
+    # Original Sentiment V0 feature configuration is preserved.
     features = FeatureUnion(
         [
             (
@@ -93,6 +193,8 @@ def train_baseline(train_df):
 
 
 def evaluate_model(model, validation_df):
+    _validate_feature_dataframe(validation_df, require_polarity=True)
+
     X_validation = prepare_features(validation_df)
     y_validation = validation_df["polarity"]
 
@@ -122,11 +224,12 @@ def evaluate_model(model, validation_df):
 
 
 def inspect_errors(model, validation_df, limit=20):
+    _validate_feature_dataframe(validation_df, require_polarity=True)
+
     X_validation = prepare_features(validation_df)
     predictions = model.predict(X_validation)
 
     results = validation_df[["Sentence", "Aspect Term", "polarity"]].copy()
-
     results["predicted"] = predictions
 
     errors = results[results["polarity"] != results["predicted"]]
@@ -153,5 +256,4 @@ if __name__ == "__main__":
     print("\nModel training completed.")
 
     evaluate_model(model, validation_df)
-
     inspect_errors(model, validation_df)

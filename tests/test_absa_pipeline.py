@@ -298,6 +298,57 @@ def test_distilbert_fit_loads_extractor_without_training_crf(monkeypatch):
     assert pipeline.sentiment_model is fake_sentiment_model
 
 
+
+def test_distilbert_fit_loads_explicit_checkpoint_path(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    checkpoint = "artifacts/distilbert/laptop"
+    fake_sentiment_model = object()
+    calls = {}
+
+    class FakeDistilBERTAspectExtractor:
+        def __init__(self, model_dir=None):
+            calls["model_dir"] = model_dir
+
+    fake_module = ModuleType(
+        "src.models.aspect_extraction_distilbert"
+    )
+    fake_module.DistilBERTAspectExtractor = (
+        FakeDistilBERTAspectExtractor
+    )
+
+    monkeypatch.setitem(
+        sys.modules,
+        "src.models.aspect_extraction_distilbert",
+        fake_module,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        lambda df: fake_sentiment_model,
+    )
+
+    train_df = pd.DataFrame({
+        "Sentence": ["screen is good"],
+        "from": [0],
+        "to": [6],
+        "polarity": ["positive"],
+    })
+
+    pipeline = ABSAPipeline(
+        aspect_backend="distilbert",
+        aspect_model_path=checkpoint,
+    )
+    pipeline.fit(train_df)
+
+    assert isinstance(
+        pipeline.aspect_model,
+        FakeDistilBERTAspectExtractor,
+    )
+    assert calls["model_dir"] == checkpoint
+    assert pipeline.sentiment_model is fake_sentiment_model
+
 def test_distilbert_prediction_uses_extractor_and_sentiment(monkeypatch):
     class FakeDistilBERTAspectExtractor:
         def __init__(self):
@@ -368,3 +419,146 @@ def test_distilbert_prediction_uses_extractor_and_sentiment(monkeypatch):
 def test_pipeline_rejects_unsupported_backend():
     with pytest.raises(ValueError, match="Unsupported aspect backend"):
         ABSAPipeline(aspect_backend="unknown")
+
+def test_bilstm_backend_requires_checkpoint_path():
+    with pytest.raises(ValueError, match="aspect_model_path is required"):
+        ABSAPipeline(aspect_backend="bilstm")
+
+
+def test_bilstm_fit_loads_checkpoint_without_training_crf(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+    calls = {}
+
+    class FakeBiLSTMAspectExtractor:
+        @classmethod
+        def load(cls, path, device=None):
+            calls["path"] = path
+            calls["device"] = device
+            return fake_aspect_model
+
+    fake_module = ModuleType("src.models.bilstm_aspect_extraction")
+    fake_module.BiLSTMAspectExtractor = FakeBiLSTMAspectExtractor
+
+    monkeypatch.setitem(
+        sys.modules,
+        "src.models.bilstm_aspect_extraction",
+        fake_module,
+    )
+
+    def unexpected_crf_call(*args, **kwargs):
+        raise AssertionError("CRF must not run for the BiLSTM backend.")
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_sentence_records",
+        unexpected_crf_call,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_model",
+        unexpected_crf_call,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        lambda df: fake_sentiment_model,
+    )
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    checkpoint = "artifacts/bilstm/laptop/bilstm_aspect_extractor.pt"
+    pipeline = ABSAPipeline(
+        aspect_backend="bilstm",
+        aspect_model_path=checkpoint,
+        device="cpu",
+    )
+
+    result = pipeline.fit(train_df)
+
+    assert result is pipeline
+    assert pipeline.aspect_model is fake_aspect_model
+    assert pipeline.sentiment_model is fake_sentiment_model
+    assert calls == {
+        "path": checkpoint,
+        "device": "cpu",
+    }
+
+
+def test_bilstm_prediction_uses_token_level_extractor(monkeypatch):
+    class FakeBiLSTMAspectExtractor:
+        def __init__(self):
+            self.received_tokens = None
+
+        def predict_sentence(self, tokens):
+            self.received_tokens = tokens
+            return ["B-ASP", "O"]
+
+    class FakeSentimentModel:
+        def predict(self, features):
+            return ["positive"]
+
+    sentence = "screen works"
+    aspect_model = FakeBiLSTMAspectExtractor()
+
+    pipeline = ABSAPipeline(
+        aspect_backend="bilstm",
+        aspect_model_path="fake-checkpoint.pt",
+    )
+    pipeline.aspect_model = aspect_model
+    pipeline.sentiment_model = FakeSentimentModel()
+
+    calls = {}
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "tokenize_with_offsets",
+        lambda text: [
+            {"token": "screen", "start": 0, "end": 6},
+            {"token": "works", "start": 7, "end": 12},
+        ],
+    )
+
+    def fake_prepare_features(aspect_df):
+        calls["aspect_df"] = aspect_df
+        return ["mock sentiment features"]
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_features",
+        fake_prepare_features,
+    )
+
+    result = pipeline.predict(sentence)
+
+    assert aspect_model.received_tokens == ["screen", "works"]
+
+    assert calls["aspect_df"].to_dict("records") == [
+        {
+            "Sentence": sentence,
+            "from": 0,
+            "to": 6,
+        }
+    ]
+
+    assert result == {
+        "sentence": sentence,
+        "aspects": [
+            {
+                "term": "screen",
+                "from": 0,
+                "to": 6,
+                "sentiment": "positive",
+            }
+        ],
+    }

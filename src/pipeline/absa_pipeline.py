@@ -18,22 +18,36 @@ class ABSAPipeline:
     End-to-end Aspect-Based Sentiment Analysis pipeline.
 
     Supported aspect extraction backends:
-        crf       -> Existing CRF V3 baseline
+        crf        -> Existing CRF V3 baseline
         distilbert -> Locally trained DistilBERT NER model
+        bilstm     -> Trained BiLSTM BIO tagger checkpoint
 
-    Both backends use the same Sentiment V0 classifier.
+    All backends use the same Sentiment V0 classifier.
     """
 
-    SUPPORTED_BACKENDS = {"crf", "distilbert"}
+    SUPPORTED_BACKENDS = {"crf", "distilbert", "bilstm"}
 
-    def __init__(self, aspect_backend="crf"):
+    def __init__(
+        self,
+        aspect_backend="crf",
+        aspect_model_path=None,
+        device=None,
+    ):
         if aspect_backend not in self.SUPPORTED_BACKENDS:
             raise ValueError(
                 f"Unsupported aspect backend: {aspect_backend!r}. "
                 f"Choose from {sorted(self.SUPPORTED_BACKENDS)}."
             )
 
+        if aspect_backend == "bilstm":
+            if aspect_model_path is None or not str(aspect_model_path).strip():
+                raise ValueError(
+                    "aspect_model_path is required for the BiLSTM backend."
+                )
+
         self.aspect_backend = aspect_backend
+        self.aspect_model_path = aspect_model_path
+        self.device = device
         self.aspect_model = None
         self.sentiment_model = None
 
@@ -47,7 +61,11 @@ class ABSAPipeline:
         DistilBERT:
             Loads the existing local checkpoint without retraining.
 
-        Both:
+        BiLSTM:
+            Loads the explicitly selected trained checkpoint without
+            retraining the aspect extractor.
+
+        All backends:
             Train the sentiment classifier using train_df.
         """
 
@@ -79,7 +97,20 @@ class ABSAPipeline:
                 DistilBERTAspectExtractor,
             )
 
-            self.aspect_model = DistilBERTAspectExtractor()
+            self.aspect_model = DistilBERTAspectExtractor(
+                model_dir=self.aspect_model_path
+            ) if self.aspect_model_path else DistilBERTAspectExtractor()
+
+        elif self.aspect_backend == "bilstm":
+            # Lazy import keeps PyTorch out of the main CRF environment.
+            from src.models.bilstm_aspect_extraction import (
+                BiLSTMAspectExtractor,
+            )
+
+            self.aspect_model = BiLSTMAspectExtractor.load(
+                self.aspect_model_path,
+                device=self.device,
+            )
 
         self.sentiment_model = train_baseline(train_df)
 
@@ -122,8 +153,11 @@ class ABSAPipeline:
                 self.aspect_model,
                 tokens,
             )
-        else:
+        elif self.aspect_backend == "distilbert":
             bio_predictions = self.aspect_model.predict_sentence(sentence)
+        else:
+            # BiLSTM consumes the same offset-aligned tokens as the CRF.
+            bio_predictions = self.aspect_model.predict_sentence(tokens)
 
         if len(bio_predictions) != len(offsets):
             raise ValueError(

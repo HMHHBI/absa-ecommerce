@@ -298,7 +298,6 @@ def test_distilbert_fit_loads_extractor_without_training_crf(monkeypatch):
     assert pipeline.sentiment_model is fake_sentiment_model
 
 
-
 def test_distilbert_fit_loads_explicit_checkpoint_path(monkeypatch):
     import sys
     from types import ModuleType
@@ -562,3 +561,178 @@ def test_bilstm_prediction_uses_token_level_extractor(monkeypatch):
             }
         ],
     }
+
+
+def test_fit_loads_saved_sentiment_model_without_retraining(
+    monkeypatch,
+    tmp_path,
+):
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+    calls = {}
+
+    def fake_prepare_sentence_records(df):
+        return [{"sentence": "screen is good"}]
+
+    def fake_train_aspect(records):
+        return fake_aspect_model
+
+    def fake_load_sentiment(path):
+        calls["load_path"] = path
+        return fake_sentiment_model
+
+    def unexpected_sentiment_training(df):
+        raise AssertionError(
+            "Sentiment training must not run when a saved model is supplied."
+        )
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_sentence_records",
+        fake_prepare_sentence_records,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_model",
+        fake_train_aspect,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_baseline",
+        fake_load_sentiment,
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        unexpected_sentiment_training,
+    )
+
+    checkpoint = tmp_path / "sentiment_model.joblib"
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    pipeline = ABSAPipeline(
+        sentiment_model_path=checkpoint,
+    )
+
+    result = pipeline.fit(train_df)
+
+    assert result is pipeline
+    assert pipeline.aspect_model is fake_aspect_model
+    assert pipeline.sentiment_model is fake_sentiment_model
+    assert calls["load_path"] == checkpoint
+
+
+def test_distilbert_fit_loads_saved_sentiment_model(
+    monkeypatch,
+    tmp_path,
+):
+    import sys
+    from types import ModuleType
+
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+    calls = {}
+
+    class FakeDistilBERTAspectExtractor:
+        def __init__(self, model_dir=None):
+            calls["aspect_path"] = model_dir
+
+    fake_module = ModuleType("src.models.aspect_extraction_distilbert")
+    fake_module.DistilBERTAspectExtractor = FakeDistilBERTAspectExtractor
+
+    monkeypatch.setitem(
+        sys.modules,
+        "src.models.aspect_extraction_distilbert",
+        fake_module,
+    )
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_baseline",
+        lambda path: fake_sentiment_model,
+    )
+
+    def unexpected_training(*args, **kwargs):
+        raise AssertionError("Training must not run for saved sentiment.")
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        unexpected_training,
+    )
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    pipeline = ABSAPipeline(
+        aspect_backend="distilbert",
+        aspect_model_path="fake-distilbert",
+        sentiment_model_path=tmp_path / "restaurant-sentiment.joblib",
+    )
+
+    pipeline.fit(train_df)
+
+    assert isinstance(
+        pipeline.aspect_model,
+        FakeDistilBERTAspectExtractor,
+    )
+    assert pipeline.sentiment_model is fake_sentiment_model
+    assert calls["aspect_path"] == "fake-distilbert"
+
+
+def test_fit_without_sentiment_path_preserves_training_behavior(
+    monkeypatch,
+):
+    fake_aspect_model = object()
+    fake_sentiment_model = object()
+    calls = {}
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "prepare_sentence_records",
+        lambda df: ["records"],
+    )
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_model",
+        lambda records: fake_aspect_model,
+    )
+
+    def fake_train_sentiment(df):
+        calls["train_df"] = df
+        return fake_sentiment_model
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "train_baseline",
+        fake_train_sentiment,
+    )
+
+    train_df = pd.DataFrame(
+        {
+            "Sentence": ["screen is good"],
+            "from": [0],
+            "to": [6],
+            "polarity": ["positive"],
+        }
+    )
+
+    pipeline = ABSAPipeline()
+    pipeline.fit(train_df)
+
+    assert pipeline.sentiment_model is fake_sentiment_model
+    assert calls["train_df"] is train_df

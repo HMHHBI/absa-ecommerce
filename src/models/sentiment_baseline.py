@@ -2,6 +2,7 @@ from pathlib import Path
 import math
 
 import pandas as pd
+import joblib
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -188,6 +189,35 @@ def train_baseline(train_df):
     )
 
     model.fit(X_train, y_train)
+
+    return model
+
+
+def save_baseline(model, artifact_path):
+    """Save a trained Sentiment V0 model."""
+    artifact_path = Path(artifact_path)
+
+    if not hasattr(model, "predict"):
+        raise TypeError("Model must provide a predict method.")
+
+    artifact_path.parent.mkdir(parents=True, exist_ok=True)
+
+    joblib.dump(model, artifact_path)
+
+    return artifact_path
+
+
+def load_baseline(artifact_path):
+    """Load a previously saved Sentiment V0 model."""
+    artifact_path = Path(artifact_path)
+
+    if not artifact_path.is_file():
+        raise FileNotFoundError(f"Sentiment model artifact not found: {artifact_path}")
+
+    model = joblib.load(artifact_path)
+
+    if not hasattr(model, "predict"):
+        raise ValueError("Loaded artifact is not a valid sentiment model.")
 
     return model
 

@@ -1,4 +1,3 @@
-from collections import Counter
 from xml.parsers.expat import model
 import numpy as np
 import pandas as pd

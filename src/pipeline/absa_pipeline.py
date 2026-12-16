@@ -4,10 +4,12 @@ from src.models.aspect_extraction_crf import (
     prepare_sentence_records,
     train_model,
     predict_sentence,
+    load_crf_model,
 )
 from src.models.evaluate_aspect_cv import extract_spans
 from src.models.sentiment_baseline import (
     train_baseline,
+    load_baseline,
     prepare_features,
 )
 from src.preprocessing.bio import tokenize_with_offsets
@@ -31,6 +33,7 @@ class ABSAPipeline:
         self,
         aspect_backend="crf",
         aspect_model_path=None,
+        sentiment_model_path=None,
         device=None,
     ):
         if aspect_backend not in self.SUPPORTED_BACKENDS:
@@ -47,26 +50,67 @@ class ABSAPipeline:
 
         self.aspect_backend = aspect_backend
         self.aspect_model_path = aspect_model_path
+        self.sentiment_model_path = sentiment_model_path
         self.device = device
         self.aspect_model = None
         self.sentiment_model = None
 
+    def load_models(self):
+        """
+        Load active aspect and sentiment checkpoints without training.
+
+        This method is intended for application inference.
+        """
+        if not self.aspect_model_path:
+            raise ValueError(
+                f"An aspect checkpoint is required for {self.aspect_backend}."
+            )
+
+        if not self.sentiment_model_path:
+            raise ValueError("A sentiment checkpoint is required.")
+
+        if self.aspect_backend == "crf":
+            self.aspect_model = load_crf_model(self.aspect_model_path)
+
+        elif self.aspect_backend == "distilbert":
+            from src.models.aspect_extraction_distilbert import (
+                DistilBERTAspectExtractor,
+            )
+
+            self.aspect_model = DistilBERTAspectExtractor(
+                model_dir=self.aspect_model_path
+            )
+
+        elif self.aspect_backend == "bilstm":
+            from src.models.bilstm_aspect_extraction import (
+                BiLSTMAspectExtractor,
+            )
+
+            self.aspect_model = BiLSTMAspectExtractor.load(
+                self.aspect_model_path,
+                device=self.device,
+            )
+
+        self.sentiment_model = load_baseline(self.sentiment_model_path)
+
+        return self
+
     def fit(self, train_df: pd.DataFrame):
         """
-        Initialize the selected aspect extractor and train Sentiment V0.
+            Initialize the selected aspect extractor and train Sentiment V0.
 
-        CRF:
-            Trains the aspect extraction model using train_df.
+            CRF:
+                Trains the aspect extraction model using train_df.
 
-        DistilBERT:
-            Loads the existing local checkpoint without retraining.
+            DistilBERT:
+                Loads the existing local checkpoint without retraining.
 
-        BiLSTM:
-            Loads the explicitly selected trained checkpoint without
-            retraining the aspect extractor.
+            BiLSTM:
+                Loads the explicitly selected trained checkpoint without
+                retraining the aspect extractor.
 
-        All backends:
-            Train the sentiment classifier using train_df.
+            All backends:
+                Load a saved sentiment classifier when sentiment_model_path is provided; otherwise train Sentiment V0 using train_df.
         """
 
         required_columns = {
@@ -112,7 +156,12 @@ class ABSAPipeline:
                 device=self.device,
             )
 
-        self.sentiment_model = train_baseline(train_df)
+        if self.sentiment_model_path:
+            self.sentiment_model = load_baseline(
+        self.sentiment_model_path
+    )
+        else:
+            self.sentiment_model = train_baseline(train_df)
 
         return self
 
@@ -131,7 +180,7 @@ class ABSAPipeline:
 
         if self.aspect_model is None or self.sentiment_model is None:
             raise RuntimeError(
-                "Pipeline has not been trained. Call fit() before predict()."
+                "Pipeline has not been trained or loaded. Call fit() or load_models() before predict()."
             )
 
         # Preserve original character offsets for both backends.

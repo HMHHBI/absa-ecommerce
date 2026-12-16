@@ -4,8 +4,9 @@ import pytest
 from src.models.sentiment_baseline import (
     prepare_features,
     train_baseline,
+    save_baseline,
+    load_baseline,
 )
-
 
 def make_dataframe():
     rows = [
@@ -121,3 +122,25 @@ def test_train_baseline_trains_valid_data():
         "neutral",
         "conflict",
     }
+
+
+def test_save_and_load_baseline(tmp_path):
+    train_df = make_dataframe()
+    model = train_baseline(train_df)
+
+    artifact_path = tmp_path / "laptop" / "sentiment_model.joblib"
+
+    save_baseline(model, artifact_path)
+    loaded_model = load_baseline(artifact_path)
+
+    features = prepare_features(train_df)
+
+    assert artifact_path.is_file()
+    assert list(loaded_model.predict(features)) == list(model.predict(features))
+
+
+def test_load_baseline_rejects_missing_artifact(tmp_path):
+    artifact_path = tmp_path / "missing.joblib"
+
+    with pytest.raises(FileNotFoundError, match="not found"):
+        load_baseline(artifact_path)

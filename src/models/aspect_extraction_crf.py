@@ -128,3 +128,38 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def save_crf_model(model, artifact_path):
+    """Persist a trained CRF model."""
+    from pathlib import Path
+    import joblib
+
+    if not hasattr(model, "predict_single"):
+        raise TypeError("Expected a trained sklearn_crfsuite CRF model.")
+
+    artifact_path = Path(artifact_path)
+    artifact_path.parent.mkdir(parents=True, exist_ok=True)
+
+    joblib.dump(model, artifact_path)
+    return artifact_path
+
+
+def load_crf_model(artifact_path):
+    """Load a persisted CRF model."""
+    from pathlib import Path
+    import joblib
+
+    artifact_path = Path(artifact_path)
+
+    if not artifact_path.is_file():
+        raise FileNotFoundError(
+            f"CRF checkpoint not found: {artifact_path}"
+        )
+
+    model = joblib.load(artifact_path)
+
+    if not hasattr(model, "predict_single"):
+        raise ValueError("Invalid CRF checkpoint.")
+
+    return model

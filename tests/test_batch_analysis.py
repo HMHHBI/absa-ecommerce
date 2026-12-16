@@ -1,7 +1,11 @@
 import pandas as pd
 import pytest
 
-from app.batch_analysis import analyze_reviews, MAX_BATCH_ROWS
+from app.batch_analysis import (
+    analyze_reviews,
+    detect_review_columns,
+    MAX_BATCH_ROWS,
+)
 
 
 class FakePipeline:
@@ -124,3 +128,27 @@ def test_analyze_reviews_enforces_batch_limit():
 
     with pytest.raises(ValueError, match="Maximum supported rows"):
         analyze_reviews(FakePipeline(), df, "review")
+
+
+@pytest.mark.parametrize(
+    "columns, expected",
+    [
+        ({"review": ["Good laptop."]}, ["review"]),
+        ({"Review": ["Good laptop."]}, ["Review"]),
+        ({"review_text": ["Good laptop."]}, ["review_text"]),
+        ({"sentence": ["Good laptop."]}, ["sentence"]),
+        ({"comment": ["Good laptop."]}, ["comment"]),
+        ({"feedback": ["Good laptop."]}, ["feedback"]),
+        (
+            {
+                "product": ["Dell Laptop"],
+                "category": ["Electronics"],
+            },
+            [],
+        ),
+    ],
+)
+def test_detect_review_columns(columns, expected):
+    dataframe = pd.DataFrame(columns)
+
+    assert detect_review_columns(dataframe) == expected

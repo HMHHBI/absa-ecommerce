@@ -3,6 +3,14 @@ import pandas as pd
 
 MAX_BATCH_ROWS = 500
 
+REVIEW_COLUMN_ALIASES = {
+    "review",
+    "review_text",
+    "sentence",
+    "comment",
+    "feedback",
+}
+
 REVIEW_COLUMNS = [
     "row_number",
     "review",
@@ -18,6 +26,19 @@ ASPECT_COLUMNS = [
     "start_offset",
     "end_offset",
 ]
+
+
+def detect_review_columns(dataframe):
+    """Return recognized review-text columns from a DataFrame."""
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError("Input must be a pandas DataFrame.")
+
+    return [
+        column
+        for column in dataframe.columns
+        if str(column).strip().lower() in REVIEW_COLUMN_ALIASES
+        and pd.api.types.is_string_dtype(dataframe[column].dtype)
+    ]
 
 
 def analyze_reviews(pipeline, dataframe, text_column):

@@ -6,6 +6,7 @@ pandas==3.1.0
 
 # Machine learning
 scikit-learn==1.9.1
+joblib==1.6.0
 sklearn-crfsuite==0.5.0
 
 # Dashboard

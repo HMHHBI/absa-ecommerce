@@ -26,6 +26,11 @@ from src.models.distilbert_data import (
     collate_distilbert_batch,
 )
 from src.models.evaluate_aspect_cv import extract_spans
+from src.experiments.run_manager import (
+    create_run,
+    finish_run,
+    record_domain_result,
+)
 
 
 DEFAULT_CONFIG = {
@@ -563,9 +568,10 @@ def parse_args():
         default=DEFAULT_CONFIG["seed"],
     )
     parser.add_argument("--device", choices=("cpu", "cuda"), default=None)
+    parser.add_argument("--runs-dir", default="artifacts/runs")
     parser.add_argument(
-        "--output-dir",
-        default="artifacts/distilbert_training_v1",
+        "--experiment-log",
+        default="reports/experiments/experiment_log.jsonl",
     )
     return parser.parse_args()
 
@@ -587,12 +593,48 @@ def main():
         "seed": args.seed,
     }
 
-    train_domain(
-        domain=args.domain,
+    run_dir, run_id = create_run(
+        model_family="distilbert",
+        task="aspect_extraction",
         config=config,
-        output_dir=args.output_dir,
-        device=args.device,
+        domains=[args.domain],
+        runs_dir=args.runs_dir,
+        experiment_log=args.experiment_log,
     )
+
+    try:
+        metadata = train_domain(
+            domain=args.domain,
+            config=config,
+            output_dir=run_dir / "models",
+            device=args.device,
+        )
+        metadata["run_id"] = run_id
+        metadata["run_dir"] = str(run_dir)
+
+        metadata_path = run_dir / "models" / args.domain / "metadata.json"
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+        record_domain_result(
+            run_dir,
+            domain=args.domain,
+            metadata=metadata,
+            experiment_log=args.experiment_log,
+        )
+        finish_run(run_dir, experiment_log=args.experiment_log)
+    except BaseException:
+        finish_run(
+            run_dir,
+            status="failed",
+            experiment_log=args.experiment_log,
+        )
+        raise
+
+    print(f"Experiment run ID: {run_id}")
+    print(f"Experiment directory: {run_dir}")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,10 @@ data/interim/
 # Experiment artifacts
 artifacts/
 
+# Generated experiment tracking data
+configs/training/
+reports/experiments/
+
 # Large model checkpoints
 *.safetensors
 *.pt
@@ -42,3 +46,6 @@ Thumbs.db
 # Temporary files
 *.log
 *.tmp
+
+# Streamlit private credentials
+.streamlit/secrets.toml

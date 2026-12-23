@@ -9,7 +9,7 @@ REGISTRY_PATH = PROJECT_ROOT / "artifacts" / "model_registry" / "active_models.j
 
 DOMAINS = {"laptop", "restaurant"}
 ASPECT_BACKENDS = {"crf", "bilstm", "distilbert"}
-SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
+from src.models.sentiment_registry import SUPPORTED_SENTIMENT_BACKENDS as SENTIMENT_BACKENDS
 
 
 def _default_registry():

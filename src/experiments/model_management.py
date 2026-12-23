@@ -13,7 +13,7 @@ from src.pipeline.absa_pipeline import ABSAPipeline
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 SUPPORTED_BACKENDS = {"crf", "bilstm", "distilbert"}
-SUPPORTED_SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
+from src.models.sentiment_registry import SUPPORTED_SENTIMENT_BACKENDS
 
 
 def resolve_checkpoint(path, field):

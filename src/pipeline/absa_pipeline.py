@@ -1,3 +1,7 @@
+from src.models.sentiment_registry import (
+    SUPPORTED_SENTIMENT_BACKENDS as _SUPPORTED_SENTIMENT_BACKENDS,
+    get_sentiment_adapter,
+)
 import pandas as pd
 
 from src.models.aspect_extraction_crf import (
@@ -28,7 +32,7 @@ class ABSAPipeline:
     """
 
     SUPPORTED_BACKENDS = {"crf", "distilbert", "bilstm"}
-    SUPPORTED_SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
+    SUPPORTED_SENTIMENT_BACKENDS = _SUPPORTED_SENTIMENT_BACKENDS
 
     def __init__(
         self,
@@ -98,11 +102,8 @@ class ABSAPipeline:
                 device=self.device,
             )
 
-        if self.sentiment_backend == "sentiment_v0":
-            sentiment_model = load_baseline(self.sentiment_model_path)
-        elif self.sentiment_backend == "sentiment_v1":
-            import joblib
-            sentiment_model = joblib.load(self.sentiment_model_path)
+        adapter = get_sentiment_adapter(self.sentiment_backend)
+        sentiment_model = adapter["load"](self.sentiment_model_path)
 
         self.aspect_model = aspect_model
         self.sentiment_model = sentiment_model
@@ -170,18 +171,11 @@ class ABSAPipeline:
                 device=self.device,
             )
 
+        adapter = get_sentiment_adapter(self.sentiment_backend)
         if self.sentiment_model_path:
-            if self.sentiment_backend == "sentiment_v0":
-                self.sentiment_model = load_baseline(self.sentiment_model_path)
-            elif self.sentiment_backend == "sentiment_v1":
-                import joblib
-                self.sentiment_model = joblib.load(self.sentiment_model_path)
+            self.sentiment_model = adapter["load"](self.sentiment_model_path)
         else:
-            if self.sentiment_backend == "sentiment_v0":
-                self.sentiment_model = train_baseline(train_df)
-            elif self.sentiment_backend == "sentiment_v1":
-                from src.models.sentiment_v1 import train_sentiment_v1
-                self.sentiment_model = train_sentiment_v1(train_df)
+            self.sentiment_model = adapter["train"](train_df)
 
         return self
 
@@ -257,11 +251,8 @@ class ABSAPipeline:
             ]
         )
 
-        if self.sentiment_backend == "sentiment_v0":
-            sentiment_features = prepare_features(aspect_df)
-        elif self.sentiment_backend == "sentiment_v1":
-            from src.models.sentiment_v1 import prepare_features_v1
-            sentiment_features = prepare_features_v1(aspect_df)
+        adapter = get_sentiment_adapter(self.sentiment_backend)
+        sentiment_features = adapter["prepare_features"](aspect_df)
 
         sentiments = self.sentiment_model.predict(
             sentiment_features

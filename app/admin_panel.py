@@ -1,3 +1,4 @@
+from src.models.sentiment_registry import SUPPORTED_SENTIMENT_BACKENDS
 """Streamlit interface for administrator model management."""
 
 import json
@@ -175,7 +176,7 @@ def render_admin_panel():
 
         sentiment_backend = st.selectbox(
             "Sentiment Backend",
-            options=["sentiment_v0", "sentiment_v1"],
+            options=sorted(SUPPORTED_SENTIMENT_BACKENDS),
             key=f"admin_sentiment_backend_{domain}",
         )
 

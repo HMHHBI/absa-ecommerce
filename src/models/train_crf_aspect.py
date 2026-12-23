@@ -273,6 +273,11 @@ def parse_args():
 def main():
     args = parse_args()
 
+    train_path = PROJECT_ROOT / "data" / "processed" / f"train_{args.domain}.csv"
+    validation_path = (
+        PROJECT_ROOT / "data" / "processed" / f"validation_{args.domain}.csv"
+    )
+
     run_dir, run_id = create_run(
         model_family="crf",
         task="aspect_extraction",
@@ -280,12 +285,18 @@ def main():
         domains=[args.domain],
         runs_dir=args.runs_dir,
         experiment_log=args.experiment_log,
+        datasets={
+            "train": train_path,
+            "validation": validation_path,
+        },
     )
 
     try:
         metadata = train_domain(
             domain=args.domain,
             output_dir=run_dir / "models",
+            train_path=train_path,
+            validation_path=validation_path,
         )
 
         metadata["run_id"] = run_id

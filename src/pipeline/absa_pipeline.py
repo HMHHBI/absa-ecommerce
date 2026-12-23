@@ -59,7 +59,7 @@ class ABSAPipeline:
         """
         Load active aspect and sentiment checkpoints without training.
 
-        This method is intended for application inference.
+        Assign both models only after both checkpoints load successfully.
         """
         if not self.aspect_model_path:
             raise ValueError(
@@ -70,28 +70,29 @@ class ABSAPipeline:
             raise ValueError("A sentiment checkpoint is required.")
 
         if self.aspect_backend == "crf":
-            self.aspect_model = load_crf_model(self.aspect_model_path)
+            aspect_model = load_crf_model(self.aspect_model_path)
 
         elif self.aspect_backend == "distilbert":
             from src.models.aspect_extraction_distilbert import (
                 DistilBERTAspectExtractor,
             )
 
-            self.aspect_model = DistilBERTAspectExtractor(
-                model_dir=self.aspect_model_path
-            )
+            aspect_model = DistilBERTAspectExtractor(model_dir=self.aspect_model_path)
 
         elif self.aspect_backend == "bilstm":
             from src.models.bilstm_aspect_extraction import (
                 BiLSTMAspectExtractor,
             )
 
-            self.aspect_model = BiLSTMAspectExtractor.load(
+            aspect_model = BiLSTMAspectExtractor.load(
                 self.aspect_model_path,
                 device=self.device,
             )
 
-        self.sentiment_model = load_baseline(self.sentiment_model_path)
+        sentiment_model = load_baseline(self.sentiment_model_path)
+
+        self.aspect_model = aspect_model
+        self.sentiment_model = sentiment_model
 
         return self
 

@@ -92,17 +92,12 @@ def analyze_reviews(pipeline, dataframe, text_column):
             result = pipeline.predict(review)
             aspects = result["aspects"]
 
-            review_records.append(
-                {
-                    "row_number": row_number,
-                    "review": review,
-                    "aspect_count": len(aspects),
-                    "status": "Processed",
-                }
-            )
+            # Build row-level aspects locally. Only commit them if the
+            # complete prediction result is valid.
+            row_aspect_records = []
 
             for aspect in aspects:
-                aspect_records.append(
+                row_aspect_records.append(
                     {
                         "row_number": row_number,
                         "review": review,
@@ -112,6 +107,17 @@ def analyze_reviews(pipeline, dataframe, text_column):
                         "end_offset": aspect["to"],
                     }
                 )
+
+            review_records.append(
+                {
+                    "row_number": row_number,
+                    "review": review,
+                    "aspect_count": len(aspects),
+                    "status": "Processed",
+                }
+            )
+
+            aspect_records.extend(row_aspect_records)
 
         except Exception as error:
             review_records.append(

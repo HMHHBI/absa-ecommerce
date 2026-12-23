@@ -1,0 +1,6 @@
+# Core application and test dependencies
+-r requirements.txt
+
+# Neural model dependencies
+torch==2.15.0
+transformers==5.22.2

@@ -1,188 +1,270 @@
-# Aspect-Based Sentiment Analysis on E-Commerce Laptop Reviews
+# Aspect-Based Sentiment Analysis for E-Commerce Reviews
 
 **Course:** CS619
-**Domain:** Laptop product reviews
-**Task:** Aspect-Based Sentiment Analysis (ABSA)
+**System:** Aspect-Based Sentiment Analysis (ABSA)
+**Domains:** Laptop and Restaurant reviews
 
 ## 1. Project Overview
 
-This project implements an Aspect-Based Sentiment Analysis system for laptop product reviews.
+This project implements an Aspect-Based Sentiment Analysis system for
+English Laptop and Restaurant reviews.
 
 The system:
-- Extracts aspect terms from review text.
+
+- Extracts aspect terms from review sentences.
 - Classifies sentiment for each extracted aspect.
-- Displays structured predictions through a Streamlit dashboard.
+- Supports single-review and CSV batch inference.
+- Provides model management, dataset management, evaluation,
+  and training workflows through a Streamlit dashboard.
+- Maintains domain-specific active model configurations.
 
-Example: "The screen is excellent, but the battery life is disappointing."
+Supported sentiment labels:
 
-| Aspect | Sentiment |
-|---|---|
-| screen | positive |
-| battery life | negative |
+- Positive
+- Negative
+- Neutral
+- Conflict
 
-## 2. System Architecture
+## 2. Model Architecture
 
-Selected integrated baseline:
+The system separates aspect extraction from aspect-level sentiment
+classification.
 
-- Aspect extraction: CRF with V3 feature configuration.
-- Sentiment classification: TF-IDF word and character features with Logistic Regression (V0).
-- Pipeline: CRF-predicted aspect spans are passed to the sentiment classifier.
-- Dashboard: Streamlit.
+### Aspect extraction backends
 
-Sentiment labels: positive, negative, neutral, conflict.
+- CRF
+- BiLSTM
+- DistilBERT
+
+### Sentiment classification
+
+- Sentiment V0
+- TF-IDF word and character features
+- Logistic Regression
+
+The active aspect extraction backend is selected independently for
+each domain through:
+
+    artifacts/model_registry/active_models.json
+
+Training a model creates an experiment run. It does not automatically
+activate that model. Activation is managed through the model
+management workflow.
 
 ## 3. Requirements
 
 - Python 3.14 (verified with Python 3.14.4).
 - pip.
-- SemEval laptop review dataset.
-- Dependencies listed in requirements.txt.
+- Processed Laptop and Restaurant datasets.
+- Dependencies declared in:
+  - `requirements.txt`
+  - `requirements-neural.txt`
 
-The project was verified in Ubuntu under WSL2.
+The core dependency file supports the application and CRF workflow.
+The neural dependency file additionally installs PyTorch and
+Transformers for BiLSTM and DistilBERT workflows.
+
+The project has been verified in Ubuntu under WSL2. CUDA availability
+depends on the installed PyTorch build and host GPU environment.
 
 ## 4. Installation
 
 Create and activate a virtual environment:
 
-    python3 -m venv .venv
+    python3.14 -m venv .venv
     source .venv/bin/activate
 
-Install dependencies:
+Install core dependencies:
 
     python -m pip install --upgrade pip
     python -m pip install -r requirements.txt
+
+For neural model development, install a compatible PyTorch build.
+For CPU-only environments:
+
+    python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+    python -m pip install -r requirements-neural.txt
+
+For CUDA environments, select a compatible PyTorch build using:
+
+    https://pytorch.org/get-started/locally/
+
+Then install the remaining dependencies:
+
+    python -m pip install -r requirements.txt
+    python -m pip install transformers==5.22.2
+
+Verify dependency consistency:
+
     python -m pip check
 
-## 5. Dataset Setup
+See [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) for the
+complete environment, installation, training, and evaluation guide.
 
-Place the following SemEval laptop-domain files in data/raw/:
+## 5. Dataset Structure
 
-- Laptop_Train_v2.csv
-- Laptops_Test_Data_phaseB.xml
+Processed datasets are expected under:
 
-Laptop_Train_v2.csv contains aspect-level training annotations, including sentence text, aspect terms, sentiment labels and character offsets.
+    data/processed/
+        train_laptop.csv
+        validation_laptop.csv
+        train_restaurant.csv
+        validation_restaurant.csv
 
-Laptops_Test_Data_phaseB.xml provides supplementary aspect extraction evaluation data.
+The processed annotation schema contains:
 
-Restaurant-domain datasets are not required by the implemented pipeline.
+- `id`
+- `Sentence`
+- `Aspect Term`
+- `polarity`
+- `from`
+- `to`
 
-## 6. Prepare the Dataset
+The `from` and `to` fields represent aspect character offsets.
 
-Generate the training and validation splits:
+Training and evaluation use separate training and validation files.
+The datasets are not installed through pip and must be available
+locally at the expected paths.
 
-    python -m src.data.split
+## 6. Model Training
 
-This command:
-- Creates an 80/20 train-validation split.
-- Groups identical sentence texts to prevent leakage.
-- Checks for sentence-text overlap.
-- Saves train_laptop.csv and validation_laptop.csv under data/processed/.
+Run trainer modules from the repository root with the appropriate
+virtual environment activated.
 
-## 7. Model Evaluations
+### CRF aspect extraction
 
-Run commands from the project root with the virtual environment activated.
+    python -m src.models.train_crf_aspect --domain laptop
+    python -m src.models.train_crf_aspect --domain restaurant
 
-### 7.1 CRF Aspect Extraction Cross-Validation
+### Sentiment V0
 
-    python -m src.models.evaluate_aspect_crf_cv
+    python -m src.models.train_sentiment --domain laptop
+    python -m src.models.train_sentiment --domain restaurant
 
-Optional parameters:
+### BiLSTM aspect extraction
 
-    python -m src.models.evaluate_aspect_crf_cv --c1 0.1 --c2 0.1 --max-iterations 100
+    python -m src.models.train_bilstm_aspect --domain laptop
+    python -m src.models.train_bilstm_aspect --domain restaurant
 
-Reports exact-span precision, recall and F1.
+### DistilBERT aspect extraction
 
-### 7.2 Sentiment Baseline Cross-Validation
+    python -m src.models.train_distilbert_aspect --domain laptop
+    python -m src.models.train_distilbert_aspect --domain restaurant
 
-    python -m src.models.evaluate_sentiment_cv
+Neural trainers support explicit CPU or CUDA selection where available.
+A CUDA request fails when CUDA is unavailable.
 
-Evaluates sentiment classification using gold aspect spans.
+## 7. Experiment Tracking and Artifacts
 
-### 7.3 Sentiment Feature Experiments
+Training runs are stored under:
 
-    python -m src.models.sentiment_feature_experiment
+    artifacts/runs/
 
-Compares V0, V1 and V2 using grouped cross-validation on the training split.
+Run configuration snapshots are stored under:
 
-### 7.4 End-to-End V0 Evaluation
+    configs/training/
 
-    python -m src.pipeline.evaluate_pipeline
+Experiment events are recorded in:
 
-Evaluates the selected integrated baseline and reports aspect extraction metrics, joint metrics, per-class results and matched-aspect confusion matrix.
+    reports/experiments/experiment_log.jsonl
 
-### 7.5 Experimental V1 End-to-End Evaluation
+Run metadata includes applicable source revision information,
+environment details, dataset fingerprints, and configuration
+fingerprints.
 
-    python -m src.pipeline.evaluate_pipeline_experiment
+A run's `run.json` and experiment log record its status. Treat a run
+as completed only when both records report completion and the
+expected model and evaluation artifacts are present.
 
-Evaluates the experimental V1 sentiment configuration for comparison with V0.
+Failed or interrupted runs must not be treated as completed results.
 
-### 7.6 Supplementary Phase B Evaluation
+## 8. Active Model Evaluation
 
-    python -m src.models.evaluate_aspect_crf_phase_b
+Evaluate the currently active model combination for each domain:
 
-Performs supplementary aspect extraction evaluation on SemEval Laptop Phase B data.
+    python -m src.pipeline.evaluate_pipeline --domain laptop
+    python -m src.pipeline.evaluate_pipeline --domain restaurant
 
-## 8. Run the Dashboard
+The evaluator loads the active registry configuration. It does not
+train or fit new models.
 
-First, generate the processed dataset and dashboard evaluation artifacts:
+Outputs are written under `artifacts/`:
 
-    python -m src.data.split
-    python -m src.models.sentiment_feature_experiment
-    python -m src.pipeline.evaluate_pipeline
+- `active_absa_<domain>_joint_class_metrics.csv`
+- `active_absa_<domain>_matched_predictions.csv`
+- `active_absa_<domain>_matched_confusion_matrix.csv`
+- `active_absa_<domain>_summary.json`
 
-These commands generate the CSV files required by the Model Evaluation tab under artifacts/.
+Evaluation includes exact-span aspect extraction metrics, joint
+aspect-and-sentiment metrics, per-class results, matched sentiment
+accuracy, and a confusion matrix.
 
-Ensure these commands complete successfully before launching the dashboard.
+Results depend on the active model configuration and evaluated
+validation population. Record both when reporting metrics.
 
-Then run:
+## 9. Run the Dashboard
+
+From the repository root:
 
     streamlit run app/streamlit_app.py
 
-Open the local URL printed by Streamlit, normally http://localhost:8501.
+The application loads the active model configuration through the
+model loader and registry.
 
-The dashboard provides:
+The dashboard includes:
 
-- Single Review: enter a laptop review and inspect extracted aspects, sentiment predictions, aspect counts and character offsets.
-- CSV Batch Analysis: upload a CSV, select its review-text column, process up to 500 rows and inspect review-level and aspect-level results.
-- CSV exports: download review processing results and aspect-level predictions as separate UTF-8 CSV files.
-- Aspect-Level Sentiment Analytics: inspect predicted sentiment distribution, frequently extracted aspects and aspect-by-sentiment counts.
-- Model Evaluation: inspect baseline metrics, feature comparisons, classification diagnostics and confusion matrices.
+- Single-review aspect and sentiment analysis.
+- CSV batch analysis.
+- Admin dashboard.
+- Model management and activation.
+- Dataset management.
+- Model evaluation.
+- Training and experiment workflows.
 
-The application loads and caches the selected pipeline during initialization.
+## 10. Run Regression Tests
 
-## 9. Run Regression Tests
+Run the test suite:
 
     python -m pytest -q
 
-The current regression suite contains 18 tests covering pipeline validation, prediction behavior, aspect extraction handling, sentiment prediction consistency and CSV batch-analysis behavior.
+Check installed dependency consistency:
 
-## 10. Selected Baseline Results
+    python -m pip check
 
-The selected integrated baseline uses V3 CRF aspect extraction and V0 TF-IDF with Logistic Regression.
+Check patch whitespace:
 
-| Evaluation | Precision | Recall | F1 |
-|---|---:|---:|---:|
-| Aspect extraction (end-to-end validation) | 0.7310 | 0.6853 | 0.7075 |
-| Joint aspect and sentiment (end-to-end validation) | 0.4805 | 0.4504 | 0.4650 |
+    git diff --check
 
-Joint exact match requires both the aspect span and its sentiment label to be correct.
+## 11. Execution Constraints
 
-Sentiment classification metrics evaluated using gold aspect annotations represent a different evaluation setting and must not be directly compared with end-to-end joint F1.
+- CRF supports the standard CPU workflow.
+- BiLSTM training supports CPU and CUDA.
+- DistilBERT training supports CPU and CUDA.
+- BiLSTM inference selects an available device unless explicitly
+  configured otherwise.
+- The current DistilBERT inference wrapper uses CPU.
+- Local WSL verification used CPU-only PyTorch. GPU training was
+  previously performed in a Colab T4 environment.
 
-For detailed experiments, diagnostics and limitations, see reports/experiment_log.md.
+## 12. Evaluation and Reproducibility Limitations
 
-## 11. Important Limitations
+- Sentiment performance varies by class. The conflict class has
+  limited support and weaker classification performance.
+- Aspect extraction errors can propagate into sentiment predictions.
+- Component-level and active hybrid evaluations may use different
+  validation populations. Their metrics must not be compared as
+  equivalent without checking the evaluated populations.
+- The validation dataset has been used for multiple evaluations;
+  it is not an untouched final test set.
+- Fixed random seeds do not guarantee bitwise reproducibility across
+  different hardware, Python versions, framework versions, or
+  numerical backends.
 
-- Neutral sentiment classification remains challenging.
-- Conflict sentiment has limited training and validation support.
-- Aspect extraction errors propagate into sentiment predictions.
-- The validation dataset has been used for multiple evaluations; it is not an untouched final test set.
-- The current implementation is an experimental academic baseline, not a claim of production-level performance.
+For detailed commands, environment versions, provenance information,
+and reproducibility evidence, see
+[docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md).
 
-## 12. Reproducibility Notes
+Historical experiment results and diagnostics are retained in:
 
-- The train-validation split groups identical sentence texts.
-- The split uses a fixed random state of 42.
-- Experiments and evaluation results are documented in reports/experiment_log.md.
-- Generated datasets and experiment artifacts are stored under data/processed/ and artifacts/.
-- Dependency versions are pinned in requirements.txt.
+- `reports/experiment_log.md`
+- `reports/project_status.md`

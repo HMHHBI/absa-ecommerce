@@ -32,6 +32,8 @@ from src.experiments.run_manager import (
     record_domain_result,
 )
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 
 DEFAULT_CONFIG = {
     "model_name": "distilbert/distilbert-base-uncased",
@@ -208,8 +210,14 @@ def validate_training_config(config):
         raise ValueError("seed must be an integer")
 
 
-def train_domain(domain, config=None, output_dir="artifacts/distilbert_training_v1",
-                 device=None):
+def train_domain(
+    domain,
+    config=None,
+    output_dir="artifacts/distilbert_training_v1",
+    device=None,
+    train_path=None,
+    validation_path=None,
+):
     """Train one domain-specific DistilBERT aspect extractor."""
     if domain not in {"laptop", "restaurant"}:
         raise ValueError("domain must be 'laptop' or 'restaurant'")
@@ -226,8 +234,16 @@ def train_domain(domain, config=None, output_dir="artifacts/distilbert_training_
     device = torch.device(device)
     set_seed(config["seed"])
 
-    train_path = Path(f"data/processed/train_{domain}.csv")
-    validation_path = Path(f"data/processed/validation_{domain}.csv")
+    train_path = (
+        Path(train_path)
+        if train_path is not None
+        else PROJECT_ROOT / "data" / "processed" / f"train_{domain}.csv"
+    )
+    validation_path = (
+        Path(validation_path)
+        if validation_path is not None
+        else PROJECT_ROOT / "data" / "processed" / f"validation_{domain}.csv"
+    )
 
     for dataset_path in (train_path, validation_path):
         if not dataset_path.is_file():
@@ -579,6 +595,9 @@ def parse_args():
 def main():
     args = parse_args()
 
+    if args.device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available.")
+
     config = {
         **DEFAULT_CONFIG,
         "model_name": args.model_name,
@@ -593,6 +612,13 @@ def main():
         "seed": args.seed,
     }
 
+    train_path = (
+        PROJECT_ROOT / "data" / "processed" / f"train_{args.domain}.csv"
+    )
+    validation_path = (
+        PROJECT_ROOT / "data" / "processed" / f"validation_{args.domain}.csv"
+    )
+
     run_dir, run_id = create_run(
         model_family="distilbert",
         task="aspect_extraction",
@@ -600,6 +626,10 @@ def main():
         domains=[args.domain],
         runs_dir=args.runs_dir,
         experiment_log=args.experiment_log,
+        datasets={
+            "train": train_path,
+            "validation": validation_path,
+        },
     )
 
     try:
@@ -608,6 +638,8 @@ def main():
             config=config,
             output_dir=run_dir / "models",
             device=args.device,
+            train_path=train_path,
+            validation_path=validation_path,
         )
         metadata["run_id"] = run_id
         metadata["run_dir"] = str(run_dir)

@@ -76,7 +76,6 @@ def test_exact_span_evaluation_handles_empty_predictions():
     assert result["f1"] == 0.0
 
 
-
 def test_train_domain_generates_artifacts(tmp_path, monkeypatch):
     import json
 
@@ -133,6 +132,8 @@ def test_train_domain_generates_artifacts(tmp_path, monkeypatch):
         domain="laptop",
         config={"seed": 42},
         output_dir="artifacts/bilstm",
+        train_path=data_dir / "train_laptop.csv",
+        validation_path=data_dir / "validation_laptop.csv",
     )
 
     output = tmp_path / "artifacts" / "bilstm" / "laptop"

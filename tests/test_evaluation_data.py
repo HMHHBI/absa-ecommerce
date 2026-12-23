@@ -41,60 +41,6 @@ def test_load_historical_end_to_end_artifacts(domain, tmp_path, monkeypatch):
     pd.testing.assert_frame_equal(loaded_matrix, matrix)
 
 
-@pytest.mark.parametrize(
-    "domain,run_id",
-    [
-        ("laptop", "20261127T074340Z_distilbert_aspect_extraction_7b61bbaab5d9"),
-        ("restaurant", "20261127T074435Z_distilbert_aspect_extraction_9ec0c0a6c4ec"),
-    ],
-)
-def test_load_historical_distilbert_artifacts(
-    domain, run_id, tmp_path, monkeypatch
-):
-    monkeypatch.setattr(evaluation, "ARTIFACTS_DIR", tmp_path)
-
-    evaluation_dir = tmp_path / "runs" / run_id / "evaluation"
-    evaluation_dir.mkdir(parents=True)
-
-    hybrid = {
-        "domain": domain,
-        "aspect_metrics": {"F1": 0.75},
-        "joint_metrics": {"F1": 0.50},
-    }
-    (evaluation_dir / "hybrid_metrics.json").write_text(
-        json.dumps(hybrid),
-        encoding="utf-8",
-    )
-
-    class_metrics = pd.DataFrame({
-        "class": ["positive"],
-        "support": [10],
-        "f1": [0.75],
-    })
-    confusion = pd.DataFrame(
-        [[8, 2], [1, 9]],
-        index=["positive", "negative"],
-        columns=["positive", "negative"],
-    )
-
-    class_metrics.to_csv(
-        evaluation_dir / "per_class_joint_metrics.csv",
-        index=False,
-    )
-    confusion.to_csv(
-        evaluation_dir / "matched_sentiment_confusion_matrix.csv"
-    )
-
-    assert evaluation.load_historical_distilbert_hybrid_metrics(domain) == hybrid
-
-    pd.testing.assert_frame_equal(
-        evaluation.load_historical_distilbert_class_metrics(domain),
-        class_metrics,
-    )
-    pd.testing.assert_frame_equal(
-        evaluation.load_historical_distilbert_confusion_matrix(domain),
-        confusion,
-    )
 
 
 def test_load_active_model_metadata(tmp_path, monkeypatch):
@@ -168,30 +114,9 @@ def test_load_active_model_metadata(tmp_path, monkeypatch):
     [
         (evaluation.load_historical_end_to_end_class_metrics, ("tablet",)),
         (evaluation.load_historical_end_to_end_confusion_matrix, ("tablet",)),
-        (evaluation.load_historical_distilbert_hybrid_metrics, ("tablet",)),
-        (evaluation.load_historical_distilbert_class_metrics, ("tablet",)),
-        (evaluation.load_historical_distilbert_confusion_matrix, ("tablet",)),
         (evaluation.load_active_model_metadata, ("tablet",)),
     ],
 )
 def test_domain_aware_loaders_reject_unsupported_domain(loader, args):
     with pytest.raises(ValueError, match="Unsupported evaluation domain"):
         loader(*args)
-
-
-def test_historical_distilbert_loader_rejects_domain_mismatch(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(evaluation, "ARTIFACTS_DIR", tmp_path)
-
-    run_id = "20261127T074340Z_distilbert_aspect_extraction_7b61bbaab5d9"
-    evaluation_dir = tmp_path / "runs" / run_id / "evaluation"
-    evaluation_dir.mkdir(parents=True)
-
-    (evaluation_dir / "hybrid_metrics.json").write_text(
-        json.dumps({"domain": "restaurant"}),
-        encoding="utf-8",
-    )
-
-    with pytest.raises(ValueError, match="Domain mismatch"):
-        evaluation.load_historical_distilbert_hybrid_metrics("laptop")

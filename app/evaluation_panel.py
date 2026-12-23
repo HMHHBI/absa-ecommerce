@@ -11,9 +11,6 @@ from app.evaluation_data import (
     calculate_active_sentiment_diagnostics,
     load_historical_end_to_end_class_metrics,
     load_historical_end_to_end_confusion_matrix,
-    load_historical_distilbert_hybrid_metrics,
-    load_historical_distilbert_class_metrics,
-    load_historical_distilbert_confusion_matrix,
     load_active_model_metadata,
 )
 
@@ -180,84 +177,6 @@ def render_model_evaluation():
 
         except Exception as error:
             st.error(f"Unable to load historical end-to-end results: {error}")
-
-    # HISTORICAL DISTILBERT RESULTS
-    with st.expander(
-        "Historical DistilBERT + Sentiment V0 Evaluation"
-    ):
-        st.caption(
-            "Saved hybrid evaluation from the November 2026 experiment. "
-            "Separate from the currently registered model configuration."
-        )
-
-        try:
-            hybrid = load_historical_distilbert_hybrid_metrics(domain)
-
-            aspect_metrics = hybrid["aspect_metrics"]
-            joint_metrics = hybrid["joint_metrics"]
-
-            aspect_col, joint_col = st.columns(2)
-
-            with aspect_col:
-                st.markdown("**Aspect Extraction — Exact Span**")
-                metric_columns = st.columns(3)
-                metric_columns[0].metric(
-                    "Precision", f"{aspect_metrics['Precision']:.4f}"
-                )
-                metric_columns[1].metric(
-                    "Recall", f"{aspect_metrics['Recall']:.4f}"
-                )
-                metric_columns[2].metric(
-                    "F1", f"{aspect_metrics['F1']:.4f}"
-                )
-
-            with joint_col:
-                st.markdown("**Joint Aspect + Sentiment**")
-                metric_columns = st.columns(3)
-                metric_columns[0].metric(
-                    "Precision", f"{joint_metrics['Precision']:.4f}"
-                )
-                metric_columns[1].metric(
-                    "Recall", f"{joint_metrics['Recall']:.4f}"
-                )
-                metric_columns[2].metric(
-                    "F1", f"{joint_metrics['F1']:.4f}"
-                )
-
-            st.caption(
-                f"Validation sentences: {hybrid['validation_sentences']} | "
-                f"Gold aspects: {hybrid['gold_aspects']} | "
-                f"Predicted aspects: {hybrid['predicted_aspects']} | "
-                f"Matched aspects: {hybrid['matched_aspects']}"
-            )
-
-            st.metric(
-                "Matched-Aspect Sentiment Accuracy",
-                f"{hybrid['matched_sentiment_accuracy']:.4f}",
-            )
-
-            st.markdown("**Per-Class Joint Metrics**")
-            distilbert_class_metrics = load_historical_distilbert_class_metrics(domain)
-
-            st.dataframe(
-                distilbert_class_metrics[
-                    ["class", "support", "TP", "FP", "FN", "precision", "recall", "f1"]
-                ].round(4),
-                width="stretch",
-                hide_index=True,
-            )
-
-            st.markdown("**Matched-Aspect Sentiment Confusion Matrix**")
-            distilbert_confusion = load_historical_distilbert_confusion_matrix(domain)
-
-            st.caption(
-                "Rows = actual sentiment; columns = predicted sentiment. "
-                "Only exact-span matched aspects are included."
-            )
-            st.dataframe(distilbert_confusion, width="stretch")
-
-        except Exception as error:
-            st.error(f"Unable to load historical DistilBERT results: {error}")
 
     st.divider()
 

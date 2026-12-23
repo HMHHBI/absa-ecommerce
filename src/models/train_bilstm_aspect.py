@@ -20,6 +20,8 @@ from src.experiments.run_manager import (
     record_domain_result,
 )
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 
 def evaluate_exact_spans(model, records):
     """Evaluate exact character-offset spans across sentence records."""
@@ -69,13 +71,28 @@ def evaluate_exact_spans(model, records):
     }
 
 
-def train_domain(domain, config, output_dir, device=None):
+def train_domain(
+    domain,
+    config,
+    output_dir,
+    device=None,
+    train_path=None,
+    validation_path=None,
+):
     """Train one domain-specific BiLSTM aspect extractor."""
     if domain not in {"laptop", "restaurant"}:
         raise ValueError("domain must be 'laptop' or 'restaurant'")
 
-    train_path = Path(f"data/processed/train_{domain}.csv")
-    validation_path = Path(f"data/processed/validation_{domain}.csv")
+    train_path = (
+        Path(train_path)
+        if train_path is not None
+        else PROJECT_ROOT / "data" / "processed" / f"train_{domain}.csv"
+    )
+    validation_path = (
+        Path(validation_path)
+        if validation_path is not None
+        else PROJECT_ROOT / "data" / "processed" / f"validation_{domain}.csv"
+    )
 
     if not train_path.is_file():
         raise FileNotFoundError(f"Training dataset not found: {train_path}")
@@ -303,6 +320,11 @@ def main():
     if args.device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available.")
 
+    train_path = PROJECT_ROOT / "data" / "processed" / f"train_{args.domain}.csv"
+    validation_path = (
+        PROJECT_ROOT / "data" / "processed" / f"validation_{args.domain}.csv"
+    )
+
     run_dir, run_id = create_run(
         model_family="bilstm",
         task="aspect_extraction",
@@ -310,6 +332,10 @@ def main():
         domains=[args.domain],
         runs_dir=args.runs_dir,
         experiment_log=args.experiment_log,
+        datasets={
+            "train": train_path,
+            "validation": validation_path,
+        },
     )
 
     try:
@@ -318,6 +344,8 @@ def main():
             config=config,
             output_dir=run_dir / "models",
             device=args.device,
+            train_path=train_path,
+            validation_path=validation_path,
         )
         metadata["run_id"] = run_id
         metadata["run_dir"] = str(run_dir)

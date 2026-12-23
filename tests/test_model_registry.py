@@ -151,3 +151,36 @@ def test_registry_rejects_unsupported_version(tmp_path):
 
     with pytest.raises(ValueError, match="Unsupported model registry version"):
         load_registry(path)
+
+
+def test_save_registry_preserves_existing_file_when_replace_fails(
+    tmp_path,
+    monkeypatch,
+):
+    import src.experiments.model_registry as model_registry
+
+    path = tmp_path / "active_models.json"
+
+    original = load_registry(path)
+    save_registry(original, path)
+
+    original_content = path.read_text(encoding="utf-8")
+
+    updated = load_registry(path)
+    updated["domains"]["laptop"] = {
+        "aspect_backend": "crf",
+        "aspect_model_path": "new/laptop/crf.joblib",
+        "sentiment_model_path": "new/laptop/sentiment.joblib",
+    }
+
+    def fail_replace(source, destination):
+        raise OSError("Simulated registry replacement failure")
+
+    monkeypatch.setattr(model_registry.os, "replace", fail_replace)
+
+    with pytest.raises(OSError, match="Simulated registry replacement failure"):
+        save_registry(updated, path)
+
+    assert path.read_text(encoding="utf-8") == original_content
+    assert load_registry(path) == original
+    assert not path.with_suffix(".tmp").exists()

@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from src.pipeline.model_loader import load_active_pipeline
+from src.experiments.model_registry import get_domain_config
 from app.access_control import (
     render_access_gate,
     render_sidebar_header,
@@ -38,8 +39,6 @@ from app.batch_analysis import (
 LABELS = ["positive", "negative", "neutral", "conflict"]
 
 
-
-
 st.set_page_config(
     page_title="ABSA Research Dashboard",
     page_icon="🔍",
@@ -50,7 +49,6 @@ st.set_page_config(
 # ==================================================
 # MODEL EVALUATION
 # ==================================================
-
 
 
 # ==================================================
@@ -137,12 +135,23 @@ if st.session_state.get("batch_results_domain") != selected_domain:
 
 
 @st.cache_resource(show_spinner="Loading active ABSA models...")
-def load_pipeline(domain):
+def load_pipeline(
+    domain,
+    aspect_backend,
+    aspect_model_path,
+    sentiment_model_path,
+):
     return load_active_pipeline(domain)
 
 
 try:
-    pipeline = load_pipeline(selected_domain)
+    active_config = get_domain_config(selected_domain)
+    pipeline = load_pipeline(
+        selected_domain,
+        active_config["aspect_backend"],
+        active_config["aspect_model_path"],
+        active_config["sentiment_model_path"],
+    )
 except Exception as error:
     st.error(
         f"No usable active model configuration is available for "

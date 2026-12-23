@@ -91,6 +91,10 @@ def run_admin_training(
         runs_dir=runs_dir,
         experiment_log=experiment_log,
         configs_dir=configs_dir,
+        datasets={
+            "train": train_path,
+            "validation": validation_path,
+        },
     )
 
     try:
@@ -123,10 +127,16 @@ def run_admin_training(
             "metadata": metadata,
         }
 
-    except Exception:
-        finish_run(
-            run_dir,
-            status="failed",
-            experiment_log=experiment_log,
-        )
+    except BaseException as original_error:
+        try:
+            finish_run(
+                run_dir,
+                status="failed",
+                experiment_log=experiment_log,
+            )
+        except BaseException as status_error:
+            original_error.add_note(
+                "Additionally, marking the experiment run as failed "
+                f"also failed: {status_error!r}"
+            )
         raise

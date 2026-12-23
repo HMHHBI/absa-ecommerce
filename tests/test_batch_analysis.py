@@ -152,3 +152,56 @@ def test_detect_review_columns(columns, expected):
     dataframe = pd.DataFrame(columns)
 
     assert detect_review_columns(dataframe) == expected
+
+
+def test_analyze_reviews_discards_partial_aspects_when_row_fails():
+    class MalformedPipeline:
+        def predict(self, sentence):
+            if sentence == "malformed review":
+                return {
+                    "aspects": [
+                        {
+                            "term": "screen",
+                            "sentiment": "positive",
+                            "from": 0,
+                            "to": 6,
+                        },
+                        {
+                            # Missing required "term" field.
+                            "sentiment": "negative",
+                            "from": 11,
+                            "to": 18,
+                        },
+                    ]
+                }
+
+            return {
+                "aspects": [
+                    {
+                        "term": "battery",
+                        "sentiment": "positive",
+                        "from": 0,
+                        "to": 7,
+                    }
+                ]
+            }
+
+    dataframe = pd.DataFrame({"review": ["malformed review", "valid review"]})
+
+    reviews, aspects = analyze_reviews(
+        MalformedPipeline(),
+        dataframe,
+        "review",
+    )
+
+    # Exactly one result must exist for each input row.
+    assert len(reviews) == 2
+    assert reviews["row_number"].tolist() == [1, 2]
+
+    # The malformed row must be failed, not both processed and failed.
+    assert reviews["status"].iloc[0].startswith("Failed:")
+    assert reviews["status"].iloc[1] == "Processed"
+
+    # No partial aspect from the failed row may leak into the results.
+    assert aspects["row_number"].tolist() == [2]
+    assert aspects["aspect"].tolist() == ["battery"]

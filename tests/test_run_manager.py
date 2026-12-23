@@ -169,3 +169,104 @@ def test_failed_run_is_recorded(tmp_path):
     assert events[-1]["event"] == "run_finished"
     assert events[-1]["status"] == "failed"
 
+
+def test_create_run_records_dataset_hashes_and_provenance(tmp_path):
+    import hashlib
+    import json
+
+    from src.experiments.run_manager import create_run
+
+    train_path = tmp_path / "train.csv"
+    validation_path = tmp_path / "validation.csv"
+
+    train_path.write_text("Sentence,Aspect Term\nGood food,food\n", encoding="utf-8")
+    validation_path.write_text(
+        "Sentence,Aspect Term\nBad service,service\n",
+        encoding="utf-8",
+    )
+
+    run_dir, _ = create_run(
+        model_family="test",
+        task="provenance",
+        config={"seed": 42},
+        domains=["laptop"],
+        runs_dir=tmp_path / "runs",
+        configs_dir=tmp_path / "configs",
+        experiment_log=tmp_path / "experiment_log.jsonl",
+        datasets={
+            "train": train_path,
+            "validation": validation_path,
+        },
+    )
+
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    provenance = record["provenance"]
+
+    assert provenance["datasets"]["train"]["status"] == "available"
+    assert provenance["datasets"]["validation"]["status"] == "available"
+
+    assert (
+        provenance["datasets"]["train"]["sha256"]
+        == hashlib.sha256(train_path.read_bytes()).hexdigest()
+    )
+
+    assert (
+        provenance["datasets"]["validation"]["sha256"]
+        == hashlib.sha256(validation_path.read_bytes()).hexdigest()
+    )
+
+    assert len(provenance["config_sha256"]) == 64
+    assert provenance["environment"]["python"]
+    assert "packages" in provenance["environment"]
+    assert provenance["source"]["status"] in {"available", "unavailable"}
+
+
+def test_create_run_without_datasets_remains_supported(tmp_path):
+    import json
+
+    from src.experiments.run_manager import create_run
+
+    run_dir, _ = create_run(
+        model_family="test",
+        task="backward_compatibility",
+        config={"seed": 42},
+        domains=["laptop"],
+        runs_dir=tmp_path / "runs",
+        configs_dir=tmp_path / "configs",
+        experiment_log=tmp_path / "experiment_log.jsonl",
+    )
+
+    record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+
+    assert record["provenance"]["datasets"] == {}
+    assert len(record["provenance"]["config_sha256"]) == 64
+
+
+def test_describe_path_hashes_directory_deterministically(tmp_path):
+    from src.experiments.run_manager import describe_path
+
+    checkpoint = tmp_path / "checkpoint"
+    checkpoint.mkdir()
+    (checkpoint / "weights.bin").write_bytes(b"model-weights")
+    (checkpoint / "config.json").write_text(
+        '{"hidden_size": 128}',
+        encoding="utf-8",
+    )
+
+    first = describe_path(checkpoint)
+    second = describe_path(checkpoint)
+
+    assert first["status"] == "available"
+    assert first["sha256"] == second["sha256"]
+    assert first["file_count"] == 2
+    assert first["size_bytes"] == (len(b"model-weights") + len(b'{"hidden_size": 128}'))
+
+
+def test_describe_path_reports_missing_path_without_raising(tmp_path):
+    from src.experiments.run_manager import describe_path
+
+    result = describe_path(tmp_path / "missing.csv")
+
+    assert result["status"] == "unavailable"
+    assert result["sha256"] is None
+    assert result["reason"] == "path_not_found"

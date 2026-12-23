@@ -273,3 +273,27 @@ def test_train_domain_completes_and_preserves_existing_outputs(
         )
 
     assert (checkpoint / "fake_model.bin").read_text() == "fake checkpoint"
+
+
+def test_main_rejects_unavailable_cuda_before_creating_run(monkeypatch):
+    monkeypatch.setattr(
+        training,
+        "parse_args",
+        lambda: SimpleNamespace(device="cuda"),
+    )
+    monkeypatch.setattr(
+        training.torch.cuda,
+        "is_available",
+        lambda: False,
+    )
+
+    def fail_if_run_created(**kwargs):
+        pytest.fail("create_run must not be called for unavailable CUDA")
+
+    monkeypatch.setattr(training, "create_run", fail_if_run_created)
+
+    with pytest.raises(
+        RuntimeError,
+        match="CUDA was requested but is not available",
+    ):
+        training.main()

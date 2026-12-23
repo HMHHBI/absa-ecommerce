@@ -736,3 +736,90 @@ def test_fit_without_sentiment_path_preserves_training_behavior(
 
     assert pipeline.sentiment_model is fake_sentiment_model
     assert calls["train_df"] is train_df
+
+
+def test_load_models_does_not_partially_assign_on_sentiment_failure(
+    monkeypatch,
+):
+    aspect_model = object()
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_crf_model",
+        lambda path: aspect_model,
+    )
+
+    def fail_sentiment_load(path):
+        raise ValueError("Corrupt sentiment checkpoint")
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_baseline",
+        fail_sentiment_load,
+    )
+
+    pipeline = ABSAPipeline(
+        aspect_backend="crf",
+        aspect_model_path="aspect.joblib",
+        sentiment_model_path="sentiment.joblib",
+    )
+
+    with pytest.raises(ValueError, match="Corrupt sentiment checkpoint"):
+        pipeline.load_models()
+
+    assert pipeline.aspect_model is None
+    assert pipeline.sentiment_model is None
+
+
+def test_load_models_preserves_previous_models_on_reload_failure(
+    monkeypatch,
+):
+    previous_aspect = object()
+    previous_sentiment = object()
+
+    pipeline = ABSAPipeline(
+        aspect_backend="crf",
+        aspect_model_path="aspect.joblib",
+        sentiment_model_path="sentiment.joblib",
+    )
+    pipeline.aspect_model = previous_aspect
+    pipeline.sentiment_model = previous_sentiment
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_crf_model",
+        lambda path: object(),
+    )
+
+    def fail_sentiment_load(path):
+        raise ValueError("Corrupt sentiment checkpoint")
+
+    monkeypatch.setattr(
+        pipeline_module,
+        "load_baseline",
+        fail_sentiment_load,
+    )
+
+    with pytest.raises(ValueError, match="Corrupt sentiment checkpoint"):
+        pipeline.load_models()
+
+    assert pipeline.aspect_model is previous_aspect
+    assert pipeline.sentiment_model is previous_sentiment
+
+
+@pytest.mark.parametrize(
+    "loader",
+    [
+        pipeline_module.load_crf_model,
+        pipeline_module.load_baseline,
+    ],
+)
+def test_checkpoint_loaders_reject_corrupt_files(tmp_path, loader):
+    corrupt_checkpoint = tmp_path / "corrupt_model.joblib"
+    corrupt_checkpoint.write_text(
+        "not a valid serialized model",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(Exception):
+        loader(corrupt_checkpoint)

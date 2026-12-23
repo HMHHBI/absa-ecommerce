@@ -28,6 +28,7 @@ class ABSAPipeline:
     """
 
     SUPPORTED_BACKENDS = {"crf", "distilbert", "bilstm"}
+    SUPPORTED_SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
 
     def __init__(
         self,
@@ -35,6 +36,7 @@ class ABSAPipeline:
         aspect_model_path=None,
         sentiment_model_path=None,
         device=None,
+        sentiment_backend="sentiment_v0",
     ):
         if aspect_backend not in self.SUPPORTED_BACKENDS:
             raise ValueError(
@@ -50,6 +52,13 @@ class ABSAPipeline:
 
         self.aspect_backend = aspect_backend
         self.aspect_model_path = aspect_model_path
+        if sentiment_backend not in self.SUPPORTED_SENTIMENT_BACKENDS:
+            raise ValueError(
+                f"Unsupported sentiment backend: {sentiment_backend!r}. "
+                f"Choose from {sorted(self.SUPPORTED_SENTIMENT_BACKENDS)}."
+            )
+
+        self.sentiment_backend = sentiment_backend
         self.sentiment_model_path = sentiment_model_path
         self.device = device
         self.aspect_model = None
@@ -89,7 +98,11 @@ class ABSAPipeline:
                 device=self.device,
             )
 
-        sentiment_model = load_baseline(self.sentiment_model_path)
+        if self.sentiment_backend == "sentiment_v0":
+            sentiment_model = load_baseline(self.sentiment_model_path)
+        elif self.sentiment_backend == "sentiment_v1":
+            import joblib
+            sentiment_model = joblib.load(self.sentiment_model_path)
 
         self.aspect_model = aspect_model
         self.sentiment_model = sentiment_model
@@ -158,11 +171,17 @@ class ABSAPipeline:
             )
 
         if self.sentiment_model_path:
-            self.sentiment_model = load_baseline(
-        self.sentiment_model_path
-    )
+            if self.sentiment_backend == "sentiment_v0":
+                self.sentiment_model = load_baseline(self.sentiment_model_path)
+            elif self.sentiment_backend == "sentiment_v1":
+                import joblib
+                self.sentiment_model = joblib.load(self.sentiment_model_path)
         else:
-            self.sentiment_model = train_baseline(train_df)
+            if self.sentiment_backend == "sentiment_v0":
+                self.sentiment_model = train_baseline(train_df)
+            elif self.sentiment_backend == "sentiment_v1":
+                from src.models.sentiment_v1 import train_sentiment_v1
+                self.sentiment_model = train_sentiment_v1(train_df)
 
         return self
 
@@ -238,7 +257,11 @@ class ABSAPipeline:
             ]
         )
 
-        sentiment_features = prepare_features(aspect_df)
+        if self.sentiment_backend == "sentiment_v0":
+            sentiment_features = prepare_features(aspect_df)
+        elif self.sentiment_backend == "sentiment_v1":
+            from src.models.sentiment_v1 import prepare_features_v1
+            sentiment_features = prepare_features_v1(aspect_df)
 
         sentiments = self.sentiment_model.predict(
             sentiment_features

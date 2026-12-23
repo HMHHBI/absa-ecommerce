@@ -39,10 +39,16 @@ def load_active_pipeline(domain, registry_path=REGISTRY_PATH, device=None):
 
     config = get_domain_config(domain, registry_path)
     backend = config.get("aspect_backend")
+    sentiment_backend = config.get("sentiment_backend") or "sentiment_v0"
 
     if backend not in ABSAPipeline.SUPPORTED_BACKENDS:
         raise ValueError(
             f"No supported aspect model is active for {domain}."
+        )
+
+    if sentiment_backend not in ABSAPipeline.SUPPORTED_SENTIMENT_BACKENDS:
+        raise ValueError(
+            f"Unsupported sentiment backend for {domain}: {sentiment_backend}"
         )
 
     aspect_path = resolve_checkpoint_path(
@@ -68,6 +74,7 @@ def load_active_pipeline(domain, registry_path=REGISTRY_PATH, device=None):
     pipeline = ABSAPipeline(
         aspect_backend=backend,
         aspect_model_path=str(aspect_path),
+        sentiment_backend=sentiment_backend,
         sentiment_model_path=str(sentiment_path),
         device=device,
     )

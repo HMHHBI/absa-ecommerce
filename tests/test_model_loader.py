@@ -73,6 +73,7 @@ def test_load_active_pipeline_loads_registered_models(
 
     class FakePipeline:
         SUPPORTED_BACKENDS = {"crf", "bilstm", "distilbert"}
+        SUPPORTED_SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
         
         def __init__(self, **kwargs):
             self.kwargs = kwargs

@@ -54,18 +54,33 @@ def discover_aspect_checkpoints(domain, backend):
 
 
 def discover_sentiment_checkpoints(domain, sentiment_backend="sentiment_v0"):
-    """Discover existing sentiment checkpoints for the selected domain and backend."""
+    """Discover sentiment checkpoints for a domain and backend via run.json provenance."""
+    import json
 
-    paths = [
-        item for item in RUNS_DIR.glob(f"*/models/{domain}/sentiment_model.joblib")
-        if sentiment_backend in item.parents[2].name
-    ]
+    discovered = []
+    for run_dir in RUNS_DIR.iterdir():
+        if not run_dir.is_dir():
+            continue
+        run_meta_path = run_dir / "run.json"
+        if not run_meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(run_meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if meta.get("task") != "sentiment_classification":
+            continue
+        if meta.get("model_family") != sentiment_backend:
+            continue
 
-    return sorted(
-        str(item.relative_to(PROJECT_ROOT))
-        for item in paths
-        if item.is_file()
-    )
+        joblib_ckpt = run_dir / "models" / domain / "sentiment_model.joblib"
+        dir_ckpt = run_dir / "models" / domain / "best_model"
+        if joblib_ckpt.is_file():
+            discovered.append(str(joblib_ckpt.relative_to(PROJECT_ROOT)))
+        elif dir_ckpt.is_dir():
+            discovered.append(str(dir_ckpt.relative_to(PROJECT_ROOT)))
+
+    return sorted(discovered)
 
 
 def render_admin_panel():

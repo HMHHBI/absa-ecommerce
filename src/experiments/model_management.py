@@ -13,6 +13,7 @@ from src.pipeline.absa_pipeline import ABSAPipeline
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 SUPPORTED_BACKENDS = {"crf", "bilstm", "distilbert"}
+SUPPORTED_SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
 
 
 def resolve_checkpoint(path, field):
@@ -123,6 +124,7 @@ def verify_checkpoints(
     aspect_model_path,
     sentiment_model_path,
     domain,
+    sentiment_backend="sentiment_v0",
 ):
     """Validate checkpoint types and training provenance."""
     if domain not in DOMAINS:
@@ -130,6 +132,11 @@ def verify_checkpoints(
 
     if aspect_backend not in SUPPORTED_BACKENDS:
         raise ValueError(f"Unsupported aspect backend: {aspect_backend}")
+
+    if sentiment_backend not in SUPPORTED_SENTIMENT_BACKENDS:
+        raise ValueError(
+            f"Unsupported sentiment backend: {sentiment_backend}"
+        )
 
     aspect_path = resolve_checkpoint(
         aspect_model_path,
@@ -160,7 +167,7 @@ def verify_checkpoints(
     _verify_checkpoint_provenance(
         sentiment_path,
         domain=domain,
-        model_family="sentiment_v0",
+        model_family=sentiment_backend,
         task="sentiment_classification",
         field="sentiment_model_path",
     )
@@ -175,6 +182,7 @@ def activate_models(
     sentiment_model_path,
     registry_path=REGISTRY_PATH,
     device=None,
+    sentiment_backend="sentiment_v0",
 ):
     """
     Load and verify both models before updating the active domain registry.
@@ -189,11 +197,13 @@ def activate_models(
         aspect_model_path=aspect_model_path,
         sentiment_model_path=sentiment_model_path,
         domain=domain,
+        sentiment_backend=sentiment_backend,
     )
 
     pipeline = ABSAPipeline(
         aspect_backend=aspect_backend,
         aspect_model_path=str(aspect_path),
+        sentiment_backend=sentiment_backend,
         sentiment_model_path=str(sentiment_path),
         device=device,
     )
@@ -203,6 +213,7 @@ def activate_models(
         domain=domain,
         aspect_backend=aspect_backend,
         aspect_model_path=str(aspect_path),
+        sentiment_backend=sentiment_backend,
         sentiment_model_path=str(sentiment_path),
         path=registry_path,
     )

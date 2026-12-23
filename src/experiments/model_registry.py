@@ -9,6 +9,7 @@ REGISTRY_PATH = PROJECT_ROOT / "artifacts" / "model_registry" / "active_models.j
 
 DOMAINS = {"laptop", "restaurant"}
 ASPECT_BACKENDS = {"crf", "bilstm", "distilbert"}
+SENTIMENT_BACKENDS = {"sentiment_v0", "sentiment_v1"}
 
 
 def _default_registry():
@@ -18,6 +19,7 @@ def _default_registry():
             domain: {
                 "aspect_backend": None,
                 "aspect_model_path": None,
+                "sentiment_backend": "sentiment_v0",
                 "sentiment_model_path": None,
             }
             for domain in sorted(DOMAINS)
@@ -60,9 +62,15 @@ def save_registry(registry, path=REGISTRY_PATH):
 
     for domain, config in registry["domains"].items():
         backend = config.get("aspect_backend")
+        sentiment_backend = config.get("sentiment_backend") or "sentiment_v0"
 
         if backend is not None and backend not in ASPECT_BACKENDS:
             raise ValueError(f"Unsupported aspect backend for {domain}: {backend}")
+
+        if sentiment_backend not in SENTIMENT_BACKENDS:
+            raise ValueError(
+                f"Unsupported sentiment backend for {domain}: {sentiment_backend}"
+            )
 
         for field in ("aspect_model_path", "sentiment_model_path"):
             value = config.get(field)
@@ -107,6 +115,7 @@ def set_domain_config(
     aspect_backend,
     aspect_model_path,
     sentiment_model_path,
+    sentiment_backend="sentiment_v0",
     path=REGISTRY_PATH,
 ):
     """Activate verified model checkpoints for one domain."""
@@ -120,6 +129,7 @@ def set_domain_config(
         "aspect_model_path": (
             str(aspect_model_path) if aspect_model_path else None
         ),
+        "sentiment_backend": sentiment_backend or "sentiment_v0",
         "sentiment_model_path": (
             str(sentiment_model_path) if sentiment_model_path else None
         ),

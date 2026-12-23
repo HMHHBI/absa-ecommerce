@@ -166,6 +166,7 @@ def test_activate_models_updates_registry_after_loading(
         aspect_backend,
         aspect_model_path,
         sentiment_model_path,
+        sentiment_backend="sentiment_v0",
         path,
     ):
         events.append("registered")

@@ -23,6 +23,7 @@ def test_load_missing_registry_returns_defaults_without_creating_file(tmp_path):
         assert config == {
             "aspect_backend": None,
             "aspect_model_path": None,
+            "sentiment_backend": "sentiment_v0",
             "sentiment_model_path": None,
         }
 

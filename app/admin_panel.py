@@ -52,12 +52,13 @@ def discover_aspect_checkpoints(domain, backend):
     )
 
 
-def discover_sentiment_checkpoints(domain):
-    """Discover existing sentiment checkpoints for the selected domain."""
+def discover_sentiment_checkpoints(domain, sentiment_backend="sentiment_v0"):
+    """Discover existing sentiment checkpoints for the selected domain and backend."""
 
-    paths = RUNS_DIR.glob(
-        f"*/models/{domain}/sentiment_model.joblib"
-    )
+    paths = [
+        item for item in RUNS_DIR.glob(f"*/models/{domain}/sentiment_model.joblib")
+        if sentiment_backend in item.parents[2].name
+    ]
 
     return sorted(
         str(item.relative_to(PROJECT_ROOT))
@@ -172,13 +173,22 @@ def render_admin_panel():
     with st.container(border=True):
         st.markdown("#### Sentiment Classification Model")
 
-        sentiment_checkpoints = discover_sentiment_checkpoints(domain)
+        sentiment_backend = st.selectbox(
+            "Sentiment Backend",
+            options=["sentiment_v0", "sentiment_v1"],
+            key=f"admin_sentiment_backend_{domain}",
+        )
+
+        sentiment_checkpoints = discover_sentiment_checkpoints(
+            domain,
+            sentiment_backend=sentiment_backend,
+        )
 
         if sentiment_checkpoints:
             sentiment_model_path = st.selectbox(
                 "Sentiment Checkpoint",
                 options=sentiment_checkpoints,
-                key=f"admin_sentiment_path_{domain}",
+                key=f"admin_sentiment_path_{domain}_{sentiment_backend}",
             )
             st.caption(
                 f"{len(sentiment_checkpoints)} existing checkpoint(s) discovered."
@@ -214,6 +224,7 @@ def render_admin_panel():
                         domain=domain,
                         aspect_backend=aspect_backend,
                         aspect_model_path=aspect_model_path,
+                        sentiment_backend=sentiment_backend,
                         sentiment_model_path=sentiment_model_path,
                     )
 

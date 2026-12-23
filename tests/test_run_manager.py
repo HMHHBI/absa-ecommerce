@@ -1,3 +1,19 @@
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _isolate_default_configs_dir(monkeypatch, tmp_path):
+    """Redirect create_run() default configs_dir to tmp_path during tests."""
+    import sys
+    mod = sys.modules[__name__]
+    orig = mod.create_run
+
+    def _wrapped(*args, **kwargs):
+        kwargs.setdefault("configs_dir", tmp_path / "configs" / "training")
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "create_run", _wrapped)
+
 import json
 
 import pytest

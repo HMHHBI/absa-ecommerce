@@ -555,7 +555,7 @@ def render_admin_dashboard():
             task = record.get("task", "N/A")
 
             if task == "aspect_extraction":
-                metrics = validation.get("exact_span_metrics") or {}
+                metrics = validation.get("exact_span_metrics") or validation
                 precision = metrics.get("precision")
                 recall = metrics.get("recall")
                 f1 = metrics.get("f1")

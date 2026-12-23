@@ -561,9 +561,10 @@ def render_admin_dashboard():
                 f1 = metrics.get("f1")
 
             elif task == "sentiment_classification":
-                precision = validation.get("macro_precision")
-                recall = validation.get("macro_recall")
-                f1 = validation.get("macro_f1")
+                metrics = validation or result
+                precision = metrics.get("macro_precision")
+                recall = metrics.get("macro_recall")
+                f1 = metrics.get("macro_f1")
 
             else:
                 precision = None
@@ -580,6 +581,10 @@ def render_admin_dashboard():
             created_at = record.get("created_at", "N/A")
             if isinstance(created_at, str) and created_at != "N/A":
                 created_at = created_at.replace("T", " ")[:19]
+            else:
+                prefix = run_file.parent.name.split("_", 1)[0]
+                if len(prefix) == 16 and prefix.endswith("Z") and "T" in prefix:
+                    created_at = f"{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]}:{prefix[13:15]}"
 
             records.append({
                 "Run ID": record.get("run_id", "N/A"),

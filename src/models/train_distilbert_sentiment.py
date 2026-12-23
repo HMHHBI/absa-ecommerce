@@ -8,6 +8,7 @@ artifacts/runs/ and src/experiments/model_management.py.
 """
 
 import argparse
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -190,7 +191,9 @@ def train_domain(
         "max_length": 256,
         "seed": 42,
     }
-    (run_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    config_text = json.dumps(config, indent=2)
+    (run_dir / "config.json").write_text(config_text, encoding="utf-8")
+    config_sha256 = hashlib.sha256(config_text.encode("utf-8")).hexdigest()
 
     run_meta = {
         "run_id": run_id,
@@ -217,7 +220,7 @@ def train_domain(
                 "train_csv": str(train_csv),
                 "val_csv": str(val_csv),
             },
-            "config_sha256": None,
+            "config_sha256": config_sha256,
         },
     }
     (run_dir / "run.json").write_text(json.dumps(run_meta, indent=2), encoding="utf-8")

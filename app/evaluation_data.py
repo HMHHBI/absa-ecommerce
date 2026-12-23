@@ -141,23 +141,6 @@ def calculate_active_sentiment_diagnostics(domain):
     }
 
 
-def load_end_to_end_class_metrics():
-    path = ARTIFACTS_DIR / "end_to_end_v0_joint_class_metrics.csv"
-
-    if not path.exists():
-        raise FileNotFoundError(f"End-to-end class metrics not found: {path}")
-
-    return pd.read_csv(path)
-
-
-def load_end_to_end_confusion_matrix():
-    path = ARTIFACTS_DIR / "end_to_end_v0_matched_confusion_matrix.csv"
-
-    if not path.exists():
-        raise FileNotFoundError(f"End-to-end confusion matrix not found: {path}")
-
-    return pd.read_csv(path, index_col=0)
-
 
 # --------------------------------------------------
 # DOMAIN-AWARE AND ACTIVE MODEL EVALUATION

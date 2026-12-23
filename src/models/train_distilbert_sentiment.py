@@ -180,12 +180,27 @@ def train_domain(
     }
     (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
+    completed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    config = {
+        "model_name": MODEL_NAME,
+        "domain": domain,
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "lr": lr,
+        "max_length": 256,
+        "seed": 42,
+    }
+    (run_dir / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+
     run_meta = {
         "run_id": run_id,
-        "status": "completed",
         "model_family": "distilbert_sentiment",
         "task": "sentiment_classification",
+        "status": "completed",
+        "created_at": ts,
+        "completed_at": completed_at,
         "domains": [domain],
+        "config_snapshot": f"artifacts/runs/{run_dir.name}/config.json",
         "results": {
             domain: {
                 "domain": domain,
@@ -194,6 +209,15 @@ def train_domain(
                 "macro_f1": round(macro_f1, 4),
                 "weighted_f1": round(weighted_f1, 4),
             }
+        },
+        "provenance": {
+            "source": {"environment": "colab_standalone"},
+            "environment": {},
+            "datasets": {
+                "train_csv": str(train_csv),
+                "val_csv": str(val_csv),
+            },
+            "config_sha256": None,
         },
     }
     (run_dir / "run.json").write_text(json.dumps(run_meta, indent=2), encoding="utf-8")

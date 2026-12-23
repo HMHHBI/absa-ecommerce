@@ -74,9 +74,12 @@ def discover_sentiment_checkpoints(domain, sentiment_backend="sentiment_v0"):
             continue
 
         joblib_ckpt = run_dir / "models" / domain / "sentiment_model.joblib"
+        pt_ckpt = run_dir / "models" / domain / "model.pt"
         dir_ckpt = run_dir / "models" / domain / "best_model"
         if joblib_ckpt.is_file():
             discovered.append(str(joblib_ckpt.relative_to(PROJECT_ROOT)))
+        elif pt_ckpt.is_file():
+            discovered.append(str(pt_ckpt.relative_to(PROJECT_ROOT)))
         elif dir_ckpt.is_dir():
             discovered.append(str(dir_ckpt.relative_to(PROJECT_ROOT)))
 

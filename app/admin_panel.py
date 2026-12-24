@@ -468,10 +468,11 @@ def render_admin_dashboard():
             config = get_domain_config(domain, REGISTRY_PATH)
 
             backend = config.get("aspect_backend")
+            sentiment_backend = config.get("sentiment_backend")
             aspect_path = config.get("aspect_model_path")
             sentiment_path = config.get("sentiment_model_path")
 
-            configured = bool(backend and aspect_path and sentiment_path)
+            configured = bool(backend and sentiment_backend and aspect_path and sentiment_path)
 
             aspect_exists = bool(
                 aspect_path
@@ -498,6 +499,7 @@ def render_admin_dashboard():
             domain_status.append({
                 "domain": domain,
                 "backend": backend,
+                "sentiment_backend": sentiment_backend,
                 "configured": configured,
                 "aspect_exists": aspect_exists,
                 "sentiment_exists": sentiment_exists,
@@ -509,6 +511,7 @@ def render_admin_dashboard():
             domain_status.append({
                 "domain": domain,
                 "backend": None,
+                "sentiment_backend": None,
                 "configured": False,
                 "aspect_exists": False,
                 "sentiment_exists": False,
@@ -553,19 +556,26 @@ def render_admin_dashboard():
                 else:
                     st.info("Not configured")
 
-                st.metric(
-                    "Aspect Backend",
-                    item["backend"].upper() if item["backend"] else "Not configured",
-                )
-
-                st.caption(
-                    f"{'Available' if item['aspect_exists'] else 'Missing'} "
-                    "· Aspect checkpoint"
-                )
-                st.caption(
-                    f"{'Available' if item['sentiment_exists'] else 'Missing'} "
-                    "· Sentiment checkpoint"
-                )
+                m_col1, m_col2 = st.columns(2)
+                with m_col1:
+                    st.metric(
+                        "Aspect Backend",
+                        item["backend"].upper() if item["backend"] else "Not configured",
+                    )
+                    st.caption(
+                        f"{'Available' if item['aspect_exists'] else 'Missing'} "
+                        "· Aspect checkpoint"
+                    )
+                with m_col2:
+                    sb = item.get("sentiment_backend")
+                    st.metric(
+                        "Sentiment Backend",
+                        sb.upper() if sb else "Not configured",
+                    )
+                    st.caption(
+                        f"{'Available' if item['sentiment_exists'] else 'Missing'} "
+                        "· Sentiment checkpoint"
+                    )
 
     st.divider()
     st.subheader("Recent Experiment Runs")

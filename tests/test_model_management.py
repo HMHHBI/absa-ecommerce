@@ -152,13 +152,31 @@ def test_activate_models_updates_registry_after_loading(
 
     events = []
 
+    class FakeSentiment:
+        def predict(self, features):
+            assert list(features.columns) == [
+                "Sentence",
+                "Aspect Term",
+                "from",
+                "to",
+            ]
+            assert features.iloc[0]["Aspect Term"] == "battery life"
+            events.append("sentiment_predicted")
+            return ["positive"]
+
     class FakePipeline:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
+            self.sentiment_model = None
 
         def load_models(self):
             events.append("loaded")
+            self.sentiment_model = FakeSentiment()
             return self
+
+        def predict(self, sentence):
+            events.append("pipeline_smoke_tested")
+            return {"sentence": sentence, "aspects": []}
 
     def fake_set_domain_config(
         domain,
@@ -179,6 +197,11 @@ def test_activate_models_updates_registry_after_loading(
     monkeypatch.setattr(management, "ABSAPipeline", FakePipeline)
     monkeypatch.setattr(
         management,
+        "get_sentiment_adapter",
+        lambda backend: {"prepare_features": lambda frame: frame},
+    )
+    monkeypatch.setattr(
+        management,
         "set_domain_config",
         fake_set_domain_config,
     )
@@ -192,7 +215,12 @@ def test_activate_models_updates_registry_after_loading(
     )
 
     assert isinstance(pipeline, FakePipeline)
-    assert events == ["loaded", "registered"]
+    assert events == [
+        "loaded",
+        "pipeline_smoke_tested",
+        "sentiment_predicted",
+        "registered",
+    ]
 
 
 def test_activate_models_does_not_register_when_loading_fails(
@@ -445,14 +473,34 @@ def test_activate_models_updates_only_selected_domain(
 
     before_restaurant = get_domain_config("restaurant", registry_path)
 
+    class FakeSentiment:
+        def predict(self, features):
+            assert list(features.columns) == [
+                "Sentence",
+                "Aspect Term",
+                "from",
+                "to",
+            ]
+            return ["positive"]
+
     class FakePipeline:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
+            self.sentiment_model = None
 
         def load_models(self):
+            self.sentiment_model = FakeSentiment()
             return self
 
+        def predict(self, sentence):
+            return {"sentence": sentence, "aspects": []}
+
     monkeypatch.setattr(management, "ABSAPipeline", FakePipeline)
+    monkeypatch.setattr(
+        management,
+        "get_sentiment_adapter",
+        lambda backend: {"prepare_features": lambda frame: frame},
+    )
 
     management.activate_models(
         domain="laptop",
@@ -502,3 +550,49 @@ def test_activate_models_preserves_registry_when_checkpoint_validation_fails(
         )
 
     assert load_registry(registry_path) == before
+
+
+def test_activate_models_does_not_register_when_sentiment_inference_fails(
+    tmp_path,
+    monkeypatch,
+):
+    aspect_path, sentiment_path = create_checkpoints(tmp_path)
+    registered = []
+
+    class FakeSentiment:
+        def predict(self, features):
+            raise RuntimeError("Sentiment inference failed")
+
+    class FakePipeline:
+        def __init__(self, **kwargs):
+            self.sentiment_model = None
+
+        def load_models(self):
+            self.sentiment_model = FakeSentiment()
+            return self
+
+        def predict(self, sentence):
+            return {"sentence": sentence, "aspects": []}
+
+    monkeypatch.setattr(management, "ABSAPipeline", FakePipeline)
+    monkeypatch.setattr(
+        management,
+        "get_sentiment_adapter",
+        lambda backend: {"prepare_features": lambda frame: frame},
+    )
+    monkeypatch.setattr(
+        management,
+        "set_domain_config",
+        lambda **kwargs: registered.append(kwargs),
+    )
+
+    with pytest.raises(RuntimeError, match="Sentiment inference failed"):
+        management.activate_models(
+            domain="laptop",
+            aspect_backend="crf",
+            aspect_model_path=aspect_path,
+            sentiment_model_path=sentiment_path,
+            registry_path=tmp_path / "registry.json",
+        )
+
+    assert registered == []

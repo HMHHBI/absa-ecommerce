@@ -44,8 +44,12 @@ def test_save_and_load_registry_round_trip(tmp_path):
 
     loaded = load_registry(path)
 
-    assert loaded == registry
-    assert get_domain_config("laptop", path) == registry["domains"]["laptop"]
+    assert loaded["domains"]["laptop"]["sentiment_backend"] == "sentiment_v0"
+    assert loaded["domains"]["laptop"]["aspect_backend"] == "distilbert"
+    assert loaded["domains"]["laptop"]["aspect_model_path"] == "artifacts/laptop/best_model"
+    assert loaded["domains"]["laptop"]["sentiment_model_path"] == "artifacts/laptop/sentiment_model.joblib"
+    assert loaded["domains"]["restaurant"] == registry["domains"]["restaurant"]
+    assert get_domain_config("laptop", path) == loaded["domains"]["laptop"]
 
 
 def test_crf_configuration_requires_aspect_checkpoint(tmp_path):

@@ -46,6 +46,8 @@ def load_registry(path=REGISTRY_PATH):
     for domain in DOMAINS:
         if domain not in registry["domains"]:
             raise ValueError(f"Missing registry configuration for {domain}.")
+        if not registry["domains"][domain].get("sentiment_backend"):
+            registry["domains"][domain]["sentiment_backend"] = "sentiment_v0"
 
     return registry
 

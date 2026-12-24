@@ -3,17 +3,22 @@
 import json
 from pathlib import Path
 
+import pandas as pd
+
 from src.experiments.model_registry import (
     DOMAINS,
     REGISTRY_PATH,
     set_domain_config,
+)
+from src.models.sentiment_registry import (
+    SUPPORTED_SENTIMENT_BACKENDS,
+    get_sentiment_adapter,
 )
 from src.pipeline.absa_pipeline import ABSAPipeline
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 SUPPORTED_BACKENDS = {"crf", "bilstm", "distilbert"}
-from src.models.sentiment_registry import SUPPORTED_SENTIMENT_BACKENDS
 
 
 def resolve_checkpoint(path, field):
@@ -211,6 +216,48 @@ def activate_models(
         device=device,
     )
     pipeline.load_models()
+    if not callable(getattr(pipeline.sentiment_model, "predict", None)):
+        raise TypeError(
+            f"Sentiment backend {sentiment_backend!r} does not implement "
+            "a callable .predict() interface."
+        )
+
+    # Smoke-test the complete pipeline.
+    pipeline.predict("The battery life is great.")
+
+    # Independently exercise sentiment inference, even if the aspect
+    # extractor returns no aspects for the smoke-test sentence.
+    sentiment_probe = pd.DataFrame(
+        [
+            {
+                "Sentence": "The battery life is great.",
+                "Aspect Term": "battery life",
+                "from": 4,
+                "to": 16,
+            }
+        ]
+    )
+
+    sentiment_adapter = get_sentiment_adapter(sentiment_backend)
+    sentiment_features = sentiment_adapter["prepare_features"](
+        sentiment_probe
+    )
+    sentiment_predictions = pipeline.sentiment_model.predict(
+        sentiment_features
+    )
+
+    if len(sentiment_predictions) != 1:
+        raise ValueError(
+            f"Sentiment backend {sentiment_backend!r} failed activation "
+            "validation: expected one prediction."
+        )
+
+    valid_sentiments = {"positive", "negative", "neutral", "conflict"}
+    if str(sentiment_predictions[0]).lower() not in valid_sentiments:
+        raise ValueError(
+            f"Sentiment backend {sentiment_backend!r} returned an "
+            f"unsupported label: {sentiment_predictions[0]!r}."
+        )
 
     set_domain_config(
         domain=domain,

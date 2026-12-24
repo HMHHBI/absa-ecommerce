@@ -41,8 +41,6 @@ def test_load_historical_end_to_end_artifacts(domain, tmp_path, monkeypatch):
     pd.testing.assert_frame_equal(loaded_matrix, matrix)
 
 
-
-
 def test_load_active_model_metadata(tmp_path, monkeypatch):
     aspect_checkpoint = (
         tmp_path / "aspect_run" / "models" / "laptop" / "best_model"
@@ -120,3 +118,147 @@ def test_load_active_model_metadata(tmp_path, monkeypatch):
 def test_domain_aware_loaders_reject_unsupported_domain(loader, args):
     with pytest.raises(ValueError, match="Unsupported evaluation domain"):
         loader(*args)
+
+
+def test_load_active_neural_sentiment_run_metadata(tmp_path, monkeypatch):
+    aspect_checkpoint = tmp_path / "aspect_run" / "models" / "laptop" / "best_model"
+    aspect_checkpoint.mkdir(parents=True)
+
+    sentiment_run_dir = tmp_path / "sentiment_run"
+    sentiment_checkpoint = sentiment_run_dir / "models" / "laptop" / "best_model"
+    sentiment_checkpoint.mkdir(parents=True)
+
+    aspect_run = {
+        "run_id": "aspect-run",
+        "model_family": "distilbert",
+        "results": {
+            "laptop": {
+                "validation": {
+                    "sentence_count": 297,
+                    "aspect_count": 464,
+                    "exact_span_metrics": {"f1": 0.77},
+                }
+            }
+        },
+    }
+
+    sentiment_run = {
+        "run_id": "sentiment-run",
+        "model_family": "distilbert",
+        "task": "sentiment_classification",
+        "status": "completed",
+        "domains": ["laptop"],
+        "config_snapshot": "artifacts/runs/sentiment_run/config.json",
+        "results": {
+            "laptop": {
+                "domain": "laptop",
+                "checkpoint": (
+                    "sentiment_run/models/laptop/best_model"
+                ),
+                "accuracy": 0.7318,
+                "macro_f1": 0.6037,
+                "weighted_f1": 0.7262,
+            }
+        },
+    }
+
+    config_path = tmp_path / "artifacts" / "runs" / "sentiment_run" / "config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        json.dumps({"model_name": "distilbert-base-uncased"}),
+        encoding="utf-8",
+    )
+
+    aspect_run_file = tmp_path / "aspect_run" / "run.json"
+    aspect_run_file.write_text(json.dumps(aspect_run), encoding="utf-8")
+
+    sentiment_run_file = sentiment_run_dir / "run.json"
+    sentiment_run_file.write_text(json.dumps(sentiment_run), encoding="utf-8")
+
+    monkeypatch.setattr(evaluation, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        evaluation,
+        "get_domain_config",
+        lambda domain: {
+            "aspect_backend": "distilbert",
+            "aspect_model_path": str(aspect_checkpoint),
+            "sentiment_backend": "distilbert",
+            "sentiment_model_path": str(sentiment_checkpoint),
+        },
+    )
+
+    result = evaluation.load_active_model_metadata("laptop")
+
+    assert result["sentiment_run_id"] == "sentiment-run"
+    assert result["sentiment_model_family"] == "distilbert"
+    assert result["sentiment_model_version"] == "distilbert-base-uncased"
+    assert result["sentiment_validation"]["accuracy"] == 0.7318
+    assert result["sentiment_validation"]["macro_f1"] == 0.6037
+    assert result["sentiment_validation"]["weighted_f1"] == 0.7262
+    assert "annotation_count" not in result["sentiment_validation"]
+    assert "sentence_count" not in result["sentiment_validation"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("domains", ["restaurant"], "does not include domain"),
+        ("task", "aspect_extraction", "unexpected task"),
+        ("model_family", "bilstm", "does not match run metadata"),
+        ("status", "running", "not completed"),
+    ],
+)
+def test_neural_sentiment_metadata_rejects_invalid_run(
+    tmp_path, monkeypatch, field, value, message
+):
+    aspect_checkpoint = tmp_path / "aspect_run" / "models" / "laptop" / "best_model"
+    aspect_checkpoint.mkdir(parents=True)
+
+    sentiment_run_dir = tmp_path / "sentiment_run"
+    sentiment_checkpoint = sentiment_run_dir / "models" / "laptop" / "best_model"
+    sentiment_checkpoint.mkdir(parents=True)
+
+    aspect_run = {
+        "run_id": "aspect-run",
+        "model_family": "distilbert",
+        "results": {"laptop": {"validation": {}}},
+    }
+
+    sentiment_run = {
+        "run_id": "sentiment-run",
+        "model_family": "distilbert",
+        "task": "sentiment_classification",
+        "status": "completed",
+        "domains": ["laptop"],
+        "results": {
+            "laptop": {
+                "checkpoint": (
+                    "artifacts/runs/sentiment_run/" "models/laptop/best_model"
+                ),
+                "macro_f1": 0.60,
+            }
+        },
+    }
+    sentiment_run[field] = value
+
+    (tmp_path / "aspect_run" / "run.json").write_text(
+        json.dumps(aspect_run), encoding="utf-8"
+    )
+    (sentiment_run_dir / "run.json").write_text(
+        json.dumps(sentiment_run), encoding="utf-8"
+    )
+
+    monkeypatch.setattr(evaluation, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(
+        evaluation,
+        "get_domain_config",
+        lambda domain: {
+            "aspect_backend": "distilbert",
+            "aspect_model_path": str(aspect_checkpoint),
+            "sentiment_backend": "distilbert",
+            "sentiment_model_path": str(sentiment_checkpoint),
+        },
+    )
+
+    with pytest.raises(ValueError, match=message):
+        evaluation.load_active_model_metadata("laptop")

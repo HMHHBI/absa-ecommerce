@@ -7,7 +7,6 @@ import streamlit as st
 from app.evaluation_data import (
     load_experiment_summary,
     load_experiment_metrics,
-    calculate_sentiment_diagnostics,
     calculate_active_sentiment_diagnostics,
     load_historical_end_to_end_class_metrics,
     load_historical_end_to_end_confusion_matrix,
@@ -110,49 +109,42 @@ def render_model_evaluation():
         with st.container(border=True):
             st.markdown("#### Sentiment Classification")
 
-            sentiment_columns = st.columns(3)
-            sentiment_columns[0].metric(
-                "Model",
+            model_name = (
                 f"{active['sentiment_model_family'].upper()} "
-                f"{active['sentiment_model_version']}".strip(),
-            )
+                f"{active['sentiment_model_version']}"
+            ).strip()
+
+            sentiment_columns = st.columns(4)
+            sentiment_columns[0].metric("Model", model_name)
             sentiment_columns[1].metric(
-                "Validation Macro F1",
-                f"{sentiment_validation.get('macro_f1', 0):.4f}",
+                "Validation Accuracy",
+                f"{sentiment_validation.get('accuracy', 0):.4f}",
             )
             sentiment_columns[2].metric(
-                "Annotations",
-                sentiment_validation.get("annotation_count", 0),
+                "Macro F1",
+                f"{sentiment_validation.get('macro_f1', 0):.4f}",
+            )
+            sentiment_columns[3].metric(
+                "Weighted F1",
+                f"{sentiment_validation.get('weighted_f1', 0):.4f}",
             )
 
-            st.caption(
-                f"Validation sentences: "
-                f"{sentiment_validation.get('sentence_count', 0)}"
-            )
-            st.caption(f"Run ID: {active['sentiment_run_id']}")
+            annotation_count = sentiment_validation.get("annotation_count")
+            sentence_count = sentiment_validation.get("sentence_count")
 
-            try:
-                diagnostics = calculate_active_sentiment_diagnostics(domain)
-                report_df = diagnostics["classification_report"]
-                class_rows = [
-                    lbl for lbl in ("positive", "negative", "neutral", "conflict")
-                    if lbl in report_df.index
-                ]
-                if class_rows:
-                    st.markdown("##### Per-Class Breakdown")
-                    st.dataframe(
-                        report_df.loc[class_rows, ["precision", "recall", "f1-score", "support"]]
-                        .rename(columns={"f1-score": "f1"})
-                        .round(4),
-                        width="stretch",
+            if annotation_count is not None or sentence_count is not None:
+                count_details = []
+                if annotation_count is not None:
+                    count_details.append(
+                        f"Validation annotations: {annotation_count}"
                     )
-            except FileNotFoundError:
-                st.info(
-                    "Per-class breakdown unavailable: "
-                    "`validation_predictions.csv` was not found next to the active sentiment checkpoint."
-                )
-            except Exception as diag_err:
-                st.warning(f"Unable to load per-class breakdown: {diag_err}")
+                if sentence_count is not None:
+                    count_details.append(
+                        f"Validation sentences: {sentence_count}"
+                    )
+                st.caption(" | ".join(count_details))
+
+            st.caption(f"Run ID: {active['sentiment_run_id']}")
 
         st.info(
             "These are separate component-level validation metrics. "
@@ -167,37 +159,30 @@ def render_model_evaluation():
     # HISTORICAL CRF RESULTS
 
 
-    # SENTIMENT DIAGNOSTICS
-    st.subheader("Sentiment Diagnostics")
-
-    if domain == "laptop":
-        st.caption(
-            "Laptop diagnostics use out-of-fold predictions from grouped "
-            "5-fold cross-validation on the training split."
-        )
-    else:
-        st.caption(
-            "Restaurant diagnostics use held-out validation predictions "
-            "from the active Sentiment V0 model. This is not cross-validation."
-        )
+    # ACTIVE SENTIMENT DIAGNOSTICS
+    st.subheader("Active Sentiment Diagnostics")
 
     try:
-        if domain == "laptop":
-            selected_diagnostic_version = st.selectbox(
-                "Diagnostic Model Version",
-                ["V0", "V1", "V2"],
-                key="laptop_diagnostic_version",
-            )
+        diagnostics = calculate_active_sentiment_diagnostics(domain)
 
-            diagnostics = calculate_sentiment_diagnostics(
-                selected_diagnostic_version
-            )
+        active_backend = (
+            (
+                active.get("sentiment_backend")
+                or active.get("sentiment_model_family")
+                or "active"
+            ).upper()
+            if "active" in locals()
+            else "ACTIVE"
+        )
 
-        else:
-            diagnostics = calculate_active_sentiment_diagnostics(domain)
-            st.caption(
-                f"Validation samples: {len(diagnostics['predictions'])}"
-            )
+        predictions = diagnostics["predictions"]
+
+        st.caption(
+            f"Confusion matrix and classification report from held-out "
+            f"validation predictions for the active {active_backend} "
+            f"sentiment model. This is not cross-validation."
+        )
+        st.caption(f"Validation samples: {len(predictions)}")
 
         diagnostic_columns = st.columns(2)
 
@@ -217,7 +202,7 @@ def render_model_evaluation():
             )
 
     except Exception as error:
-        st.error(f"Unable to calculate sentiment diagnostics: {error}")
+        st.error(f"Unable to calculate active sentiment diagnostics: {error}")
 
     if domain == "restaurant":
         st.info(

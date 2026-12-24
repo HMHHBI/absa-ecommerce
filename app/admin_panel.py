@@ -61,6 +61,9 @@ def discover_sentiment_checkpoints(domain, sentiment_backend="sentiment_v0"):
     """Discover sentiment checkpoints for a domain and backend via run.json provenance."""
     import json
 
+    if not RUNS_DIR.exists():
+        return []
+
     discovered = []
     for run_dir in RUNS_DIR.iterdir():
         if not run_dir.is_dir():

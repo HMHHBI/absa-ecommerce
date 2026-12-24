@@ -59,7 +59,7 @@ def render_model_evaluation():
 
     st.title("Model Evaluation")
     st.caption(
-        "Active model performance, historical experiments and "
+        "Active model performance and "
         "domain-specific validation diagnostics."
     )
 
@@ -142,43 +142,7 @@ def render_model_evaluation():
     st.divider()
 
     # HISTORICAL CRF RESULTS
-    with st.expander(
-        "Historical End-to-End Evaluation — CRF + Sentiment V0"
-    ):
-        st.caption(
-            f"Recorded historical validation results for {selected_domain_label}. "
-            "These are not current active-model metrics."
-        )
 
-        try:
-            historical_class_metrics = load_historical_end_to_end_class_metrics(domain)
-            historical_matrix = load_historical_end_to_end_confusion_matrix(domain)
-
-            st.markdown("**Per-Class Joint Metrics**")
-            st.dataframe(
-                historical_class_metrics[
-                    ["class", "support", "TP", "FP", "FN", "precision", "recall", "f1"]
-                ].round(4),
-                width="stretch",
-                hide_index=True,
-            )
-
-            st.markdown("**Per-Class Joint F1**")
-            st.bar_chart(
-                historical_class_metrics.set_index("class")["f1"]
-            )
-
-            st.markdown("**Matched-Aspect Sentiment Confusion Matrix**")
-            st.caption(
-                "Rows = actual sentiment; columns = predicted sentiment. "
-                "Only exact-span matched aspects are included."
-            )
-            st.dataframe(historical_matrix, width="stretch")
-
-        except Exception as error:
-            st.error(f"Unable to load historical end-to-end results: {error}")
-
-    st.divider()
 
     # SENTIMENT DIAGNOSTICS
     st.subheader("Sentiment Diagnostics")

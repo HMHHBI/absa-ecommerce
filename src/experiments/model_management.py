@@ -153,7 +153,10 @@ def verify_checkpoints(
     elif not aspect_path.is_file():
         raise ValueError(f"{aspect_backend.upper()} checkpoint must be a file.")
 
-    if not sentiment_path.is_file():
+    if sentiment_backend == "distilbert":
+        if not sentiment_path.is_dir():
+            raise ValueError("DistilBERT sentiment checkpoint must be a directory.")
+    elif not sentiment_path.is_file():
         raise ValueError("Sentiment checkpoint must be a file.")
 
     _verify_checkpoint_provenance(

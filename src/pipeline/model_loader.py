@@ -68,7 +68,10 @@ def load_active_pipeline(domain, registry_path=REGISTRY_PATH, device=None):
             f"{backend.upper()} checkpoint must be a file."
         )
 
-    if not sentiment_path.is_file():
+    if sentiment_backend == "distilbert":
+        if not sentiment_path.is_dir():
+            raise ValueError("DistilBERT sentiment checkpoint must be a directory.")
+    elif not sentiment_path.is_file():
         raise ValueError("Sentiment checkpoint must be a file.")
 
     pipeline = ABSAPipeline(

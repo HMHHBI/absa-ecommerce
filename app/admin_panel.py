@@ -21,36 +21,40 @@ RUNS_DIR = PROJECT_ROOT / "artifacts" / "runs"
 
 
 def discover_aspect_checkpoints(domain, backend):
-    """Discover existing checkpoints for the selected domain and backend."""
+    """Discover existing aspect checkpoints for the selected domain and backend via run.json provenance."""
+    discovered = []
+    if not RUNS_DIR.is_dir():
+        return discovered
 
-    if backend == "distilbert":
-        matches = RUNS_DIR.glob(
-            f"*/models/{domain}/best_model/config.json"
-        )
-        paths = [item.parent for item in matches]
+    for run_dir in RUNS_DIR.iterdir():
+        if not run_dir.is_dir():
+            continue
+        run_meta_path = run_dir / "run.json"
+        if not run_meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(run_meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if meta.get("task") != "aspect_extraction":
+            continue
+        if meta.get("model_family") != backend:
+            continue
 
-    elif backend == "bilstm":
-        paths = list(
-            RUNS_DIR.glob(
-                f"*/models/{domain}/bilstm_aspect_extractor.pt"
-            )
-        )
+        if backend == "distilbert":
+            ckpt = run_dir / "models" / domain / "best_model"
+            if ckpt.is_dir() and (ckpt / "config.json").is_file():
+                discovered.append(str(ckpt.relative_to(PROJECT_ROOT)))
+        elif backend == "bilstm":
+            ckpt = run_dir / "models" / domain / "bilstm_aspect_extractor.pt"
+            if ckpt.is_file():
+                discovered.append(str(ckpt.relative_to(PROJECT_ROOT)))
+        elif backend == "crf":
+            ckpt = run_dir / "models" / domain / "crf_aspect_model.joblib"
+            if ckpt.is_file():
+                discovered.append(str(ckpt.relative_to(PROJECT_ROOT)))
 
-    elif backend == "crf":
-        paths = list(
-            RUNS_DIR.glob(
-                f"*/models/{domain}/crf_aspect_model.joblib"
-            )
-        )
-
-    else:
-        paths = []
-
-    return sorted(
-        str(item.relative_to(PROJECT_ROOT))
-        for item in paths
-        if item.exists()
-    )
+    return sorted(discovered)
 
 
 def discover_sentiment_checkpoints(domain, sentiment_backend="sentiment_v0"):
@@ -110,10 +114,11 @@ def render_admin_panel():
         st.subheader("Active Model Configuration")
 
         backend = active_config.get("aspect_backend")
+        sentiment_backend = active_config.get("sentiment_backend")
         aspect_path = active_config.get("aspect_model_path")
         sentiment_path = active_config.get("sentiment_model_path")
 
-        overview_columns = st.columns(3)
+        overview_columns = st.columns(4)
 
         overview_columns[0].metric(
             "Aspect Backend",
@@ -125,6 +130,10 @@ def render_admin_panel():
             else "Missing",
         )
         overview_columns[2].metric(
+            "Sentiment Backend",
+            sentiment_backend.upper() if sentiment_backend else "Not configured",
+        )
+        overview_columns[3].metric(
             "Sentiment Checkpoint",
             "Available"
             if sentiment_path and (PROJECT_ROOT / sentiment_path).exists()
@@ -167,10 +176,17 @@ def render_admin_panel():
             aspect_backend,
         )
 
+        active_aspect_path = active_config.get("aspect_model_path")
         if aspect_checkpoints:
+            default_aspect_ckpt_index = (
+                aspect_checkpoints.index(active_aspect_path)
+                if active_aspect_path in aspect_checkpoints
+                else 0
+            )
             aspect_model_path = st.selectbox(
                 "Aspect Checkpoint",
                 options=aspect_checkpoints,
+                index=default_aspect_ckpt_index,
                 key=f"admin_aspect_path_{domain}_{aspect_backend}",
             )
             st.caption(
@@ -192,9 +208,18 @@ def render_admin_panel():
     with st.container(border=True):
         st.markdown("#### Sentiment Classification Model")
 
+        sentiment_backend_options = sorted(SUPPORTED_SENTIMENT_BACKENDS)
+        active_sentiment_backend = active_config.get("sentiment_backend")
+        default_sentiment_backend_index = (
+            sentiment_backend_options.index(active_sentiment_backend)
+            if active_sentiment_backend in sentiment_backend_options
+            else 0
+        )
+
         sentiment_backend = st.selectbox(
             "Sentiment Backend",
-            options=sorted(SUPPORTED_SENTIMENT_BACKENDS),
+            options=sentiment_backend_options,
+            index=default_sentiment_backend_index,
             key=f"admin_sentiment_backend_{domain}",
         )
 
@@ -203,10 +228,17 @@ def render_admin_panel():
             sentiment_backend=sentiment_backend,
         )
 
+        active_sentiment_path = active_config.get("sentiment_model_path")
         if sentiment_checkpoints:
+            default_sentiment_ckpt_index = (
+                sentiment_checkpoints.index(active_sentiment_path)
+                if active_sentiment_path in sentiment_checkpoints
+                else 0
+            )
             sentiment_model_path = st.selectbox(
                 "Sentiment Checkpoint",
                 options=sentiment_checkpoints,
+                index=default_sentiment_ckpt_index,
                 key=f"admin_sentiment_path_{domain}_{sentiment_backend}",
             )
             st.caption(

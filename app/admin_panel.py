@@ -606,7 +606,7 @@ def render_admin_dashboard():
                 f1 = metrics.get("f1")
 
             elif task == "sentiment_classification":
-                metrics = validation or result
+                metrics = validation or result.get("metrics") or result
                 precision = metrics.get("macro_precision")
                 recall = metrics.get("macro_recall")
                 f1 = metrics.get("macro_f1")
@@ -624,12 +624,13 @@ def render_admin_dashboard():
                 )
 
             created_at = record.get("created_at", "N/A")
-            if isinstance(created_at, str) and created_at != "N/A":
+            if not (isinstance(created_at, str) and created_at != "N/A"):
+                created_at = run_file.parent.name.split("_", 1)[0]
+
+            if isinstance(created_at, str) and len(created_at) == 16 and created_at.endswith("Z") and "T" in created_at:
+                created_at = f"{created_at[0:4]}-{created_at[4:6]}-{created_at[6:8]} {created_at[9:11]}:{created_at[11:13]}:{created_at[13:15]}"
+            elif isinstance(created_at, str) and created_at != "N/A":
                 created_at = created_at.replace("T", " ")[:19]
-            else:
-                prefix = run_file.parent.name.split("_", 1)[0]
-                if len(prefix) == 16 and prefix.endswith("Z") and "T" in prefix:
-                    created_at = f"{prefix[0:4]}-{prefix[4:6]}-{prefix[6:8]} {prefix[9:11]}:{prefix[11:13]}:{prefix[13:15]}"
 
             records.append({
                 "Run ID": record.get("run_id", "N/A"),
@@ -647,6 +648,7 @@ def render_admin_dashboard():
             continue
 
     if records:
+        records.sort(key=lambda r: r["Created"], reverse=True)
         st.dataframe(records, width="stretch", hide_index=True)
     else:
         st.info("No readable experiment run records found.")

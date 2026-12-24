@@ -134,6 +134,119 @@ if st.session_state.get("batch_results_domain") != selected_domain:
     st.session_state.pop("batch_results_domain", None)
 
 
+SENTIMENT_COLORS = {
+    "positive": ("#dcfce7", "#166534"),
+    "negative": ("#fee2e2", "#991b1b"),
+    "neutral": ("#f1f5f9", "#334155"),
+    "conflict": ("#fef3c7", "#92400e"),
+}
+
+
+def render_highlighted_review(review_text: str, aspects: list[dict]) -> str:
+    """Return HTML with aspect spans color-highlighted inline by sentiment."""
+    import html
+
+    sorted_aspects = sorted(
+        [a for a in aspects if isinstance(a.get("from"), int) and isinstance(a.get("to"), int)],
+        key=lambda a: (a["from"], a["to"]),
+    )
+    parts = []
+    cursor = 0
+    for item in sorted_aspects:
+        start, end = item["from"], item["to"]
+        if start < cursor or end > len(review_text):
+            continue
+        parts.append(html.escape(review_text[cursor:start]))
+        label = str(item.get("sentiment", "neutral")).lower()
+        bg, fg = SENTIMENT_COLORS.get(label, ("#f1f5f9", "#334155"))
+        span_text = html.escape(review_text[start:end])
+        badge = html.escape(label.capitalize())
+        parts.append(
+            f'<span style="background:{bg};color:{fg};padding:2px 6px;'
+            f'border-radius:6px;font-weight:600;margin:0 1px;">'
+            f'{span_text} <span style="font-size:0.75em;opacity:0.85;">({badge})</span></span>'
+        )
+        cursor = end
+    parts.append(html.escape(review_text[cursor:]))
+    return (
+        '<div style="line-height:2.0;font-size:1.05rem;padding:12px 14px;'
+        'border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;">'
+        + "".join(parts)
+        + "</div>"
+    )
+
+
+def build_review_summary(aspects: list[dict]) -> str:
+    """Generate a single plain-English takeaway line for a single review."""
+    by_sent = {"positive": [], "negative": [], "neutral": [], "conflict": []}
+    for item in aspects:
+        sent = str(item.get("sentiment", "neutral")).lower()
+        if sent in by_sent:
+            by_sent[sent].append(item["term"])
+    if by_sent["positive"] and not by_sent["negative"] and not by_sent["conflict"]:
+        tone = "Overall positive review"
+    elif by_sent["negative"] and not by_sent["positive"] and not by_sent["conflict"]:
+        tone = "Overall negative review"
+    elif by_sent["positive"] and by_sent["negative"]:
+        tone = "Mixed review"
+    elif by_sent["conflict"]:
+        tone = "Conflicting review"
+    else:
+        tone = "Mostly neutral review"
+
+    details = []
+    for key in ("positive", "negative", "conflict", "neutral"):
+        terms = by_sent[key]
+        if terms:
+            preview = ", ".join(terms[:3]) + ("..." if len(terms) > 3 else "")
+            details.append(f"{len(terms)} {key} ({preview})")
+    return f"**{tone}:** " + "; ".join(details) + "."
+
+
+def render_batch_key_findings(aspect_results):
+    """Show plain-English Top Strength, Top Complaint, and Most Divisive Aspect."""
+    df = aspect_results.copy()
+    df["aspect_norm"] = df["aspect"].astype(str).str.strip().str.lower()
+    df["sent_norm"] = df["sentiment"].astype(str).str.strip().str.lower()
+
+    counts = df.groupby(["aspect_norm", "sent_norm"]).size().unstack(fill_value=0)
+    counts["total"] = counts.sum(axis=1)
+
+    for col in ("positive", "negative", "neutral", "conflict"):
+        if col not in counts.columns:
+            counts[col] = 0
+
+    counts["pos_pct"] = (counts["positive"] / counts["total"] * 100).round(0)
+    counts["neg_pct"] = (counts["negative"] / counts["total"] * 100).round(0)
+    counts["mixed_score"] = counts["conflict"] + counts[["positive", "negative"]].min(axis=1)
+
+    st.markdown("#### Key Findings")
+    c1, c2, c3 = st.columns(3)
+
+    top_pos = counts.sort_values(["positive", "pos_pct"], ascending=False).iloc[0]
+    with c1:
+        with st.container(border=True):
+            st.caption("TOP STRENGTH")
+            st.markdown(f"**{top_pos.name.title()}**")
+            st.write(f"{int(top_pos['pos_pct'])}% positive ({int(top_pos['positive'])}/{int(top_pos['total'])} mentions)")
+
+    top_neg = counts.sort_values(["negative", "neg_pct"], ascending=False).iloc[0]
+    with c2:
+        with st.container(border=True):
+            st.caption("TOP COMPLAINT")
+            st.markdown(f"**{top_neg.name.title()}**")
+            st.write(f"{int(top_neg['neg_pct'])}% negative ({int(top_neg['negative'])}/{int(top_neg['total'])} mentions)")
+
+    top_mix = counts.sort_values(["mixed_score", "total"], ascending=False).iloc[0]
+    with c3:
+        with st.container(border=True):
+            st.caption("MOST DIVISIVE")
+            st.markdown(f"**{top_mix.name.title()}**")
+            st.write(
+                f"{int(top_mix['positive'])} pos / {int(top_mix['negative'])} neg / {int(top_mix['conflict'])} conflict"
+            )
+
+
 @st.cache_resource(show_spinner="Loading active ABSA models...")
 def load_pipeline(
     domain,
@@ -208,9 +321,12 @@ if user_page == "Single Review":
                 else:
                     st.divider()
                     st.subheader("Analysis Results")
-                    st.success(
-                        f"Successfully detected {len(aspects)} aspect(s)."
+                    st.markdown(build_review_summary(aspects))
+                    st.markdown(
+                        render_highlighted_review(review_text, aspects),
+                        unsafe_allow_html=True,
                     )
+                    st.write("")
 
                     counts = pd.Series(
                         [item["sentiment"] for item in aspects]
@@ -440,6 +556,7 @@ elif user_page == "CSV Batch Analysis":
 
             st.divider()
             st.subheader("Aspect-Level Sentiment Analytics")
+            render_batch_key_findings(aspect_results)
 
             with st.container(border=True):
                 st.markdown("#### Sentiment Distribution")

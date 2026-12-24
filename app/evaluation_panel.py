@@ -131,6 +131,29 @@ def render_model_evaluation():
             )
             st.caption(f"Run ID: {active['sentiment_run_id']}")
 
+            try:
+                diagnostics = calculate_active_sentiment_diagnostics(domain)
+                report_df = diagnostics["classification_report"]
+                class_rows = [
+                    lbl for lbl in ("positive", "negative", "neutral", "conflict")
+                    if lbl in report_df.index
+                ]
+                if class_rows:
+                    st.markdown("##### Per-Class Breakdown")
+                    st.dataframe(
+                        report_df.loc[class_rows, ["precision", "recall", "f1-score", "support"]]
+                        .rename(columns={"f1-score": "f1"})
+                        .round(4),
+                        width="stretch",
+                    )
+            except FileNotFoundError:
+                st.info(
+                    "Per-class breakdown unavailable: "
+                    "`validation_predictions.csv` was not found next to the active sentiment checkpoint."
+                )
+            except Exception as diag_err:
+                st.warning(f"Unable to load per-class breakdown: {diag_err}")
+
         st.info(
             "These are separate component-level validation metrics. "
             "They are not a joint end-to-end evaluation of the active model pair."

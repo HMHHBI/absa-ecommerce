@@ -397,6 +397,7 @@ def test_distilbert_prediction_uses_extractor_and_sentiment(monkeypatch):
     assert calls["aspect_df"].to_dict("records") == [
         {
             "Sentence": sentence,
+            "Aspect Term": "screen",
             "from": 0,
             "to": 6,
         }
@@ -545,6 +546,7 @@ def test_bilstm_prediction_uses_token_level_extractor(monkeypatch):
     assert calls["aspect_df"].to_dict("records") == [
         {
             "Sentence": sentence,
+            "Aspect Term": "screen",
             "from": 0,
             "to": 6,
         }

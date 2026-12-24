@@ -244,6 +244,7 @@ class ABSAPipeline:
             [
                 {
                     "Sentence": sentence,
+                    "Aspect Term": sentence[start:end],
                     "from": start,
                     "to": end,
                 }

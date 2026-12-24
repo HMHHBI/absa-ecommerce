@@ -17,7 +17,7 @@ from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_sc
 from sklearn.utils.class_weight import compute_class_weight
 from torch.utils.data import DataLoader, Dataset
 
-LABEL2ID = {"negative": 0, "neutral": 1, "positive": 2}
+LABEL2ID = {"negative": 0, "neutral": 1, "positive": 2, "conflict": 3}
 ID2LABEL = {v: k for k, v in LABEL2ID.items()}
 PAD_IDX = 0
 UNK_IDX = 1
@@ -120,8 +120,8 @@ def train_domain(
     dropout: float = 0.3,
 ) -> Path:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    train_df = pd.read_csv(train_csv).dropna(subset=["text", "aspect", "sentiment"])
-    val_df = pd.read_csv(val_csv).dropna(subset=["text", "aspect", "sentiment"])
+    train_df = pd.read_csv(train_csv).rename(columns={"Sentence": "text", "Aspect Term": "aspect", "polarity": "sentiment"}).dropna(subset=["text", "aspect", "sentiment"])
+    val_df = pd.read_csv(val_csv).rename(columns={"Sentence": "text", "Aspect Term": "aspect", "polarity": "sentiment"}).dropna(subset=["text", "aspect", "sentiment"])
 
     train_df = train_df[train_df["sentiment"].str.strip().str.lower().isin(LABEL2ID)]
     val_df = val_df[val_df["sentiment"].str.strip().str.lower().isin(LABEL2ID)]

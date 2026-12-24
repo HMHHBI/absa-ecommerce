@@ -119,7 +119,7 @@ def train_domain(
 
     run_id = uuid4().hex[:12]
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run_dir = output_root / f"{ts}_distilbert_sentiment_sentiment_classification_{run_id}"
+    run_dir = output_root / f"{ts}_distilbert_sentiment_classification_{run_id}"
     model_dir = run_dir / "models" / domain / "best_model"
     model_dir.mkdir(parents=True, exist_ok=True)
 
@@ -170,7 +170,7 @@ def train_domain(
     metrics = {
         "run_id": run_id,
         "domain": domain,
-        "model": "distilbert_sentiment",
+        "model": "distilbert",
         "task": "sentiment_classification",
         "validation_annotations": len(val_df),
         "accuracy": round(acc, 4),
@@ -197,7 +197,7 @@ def train_domain(
 
     run_meta = {
         "run_id": run_id,
-        "model_family": "distilbert_sentiment",
+        "model_family": "distilbert",
         "task": "sentiment_classification",
         "status": "completed",
         "created_at": ts,

@@ -18,3 +18,8 @@ def test_expand_contractions_basic():
 
 def test_expand_contractions_preserves_normal_text():
     assert expand_contractions("Battery life is great.") == "Battery life is great."
+
+
+def test_remove_noise_preserves_printable_unicode():
+    raw = "Café — great €20 battery!\x00\x07"
+    assert remove_noise(raw) == "Café — great €20 battery!"

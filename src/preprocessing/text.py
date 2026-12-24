@@ -60,7 +60,7 @@ def remove_noise(text: str) -> str:
         raise TypeError("Input must be a string")
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"https?://\S+|www\.\S+", " ", text)
-    text = re.sub(r"[^\x20-\x7E]", " ", text)
+    text = re.sub(r"[\x00-\x1F\x7F]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 

@@ -157,6 +157,12 @@ def train_domain(
     preds = np.argmax(preds_output.predictions, axis=-1)
     y_val = preds_output.label_ids
 
+    val_preds_df = pd.DataFrame({
+        "polarity": [LABELS[i] for i in y_val],
+        "predicted": [LABELS[i] for i in preds],
+    })
+    val_preds_df.to_csv(model_dir.parent / "validation_predictions.csv", index=False)
+
     acc = float(accuracy_score(y_val, preds))
     macro_f1 = float(f1_score(y_val, preds, average="macro", zero_division=0))
     weighted_f1 = float(f1_score(y_val, preds, average="weighted", zero_division=0))

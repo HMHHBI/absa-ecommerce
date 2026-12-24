@@ -113,8 +113,8 @@ def render_model_evaluation():
             sentiment_columns = st.columns(3)
             sentiment_columns[0].metric(
                 "Model",
-                f"{active['sentiment_model_family']} "
-                f"{active['sentiment_model_version']}",
+                f"{active['sentiment_model_family'].upper()} "
+                f"{active['sentiment_model_version']}".strip(),
             )
             sentiment_columns[1].metric(
                 "Validation Macro F1",

@@ -127,7 +127,7 @@ def render_admin_panel():
         overview_columns[2].metric(
             "Sentiment Checkpoint",
             "Available"
-            if sentiment_path and (PROJECT_ROOT / sentiment_path).is_file()
+            if sentiment_path and (PROJECT_ROOT / sentiment_path).exists()
             else "Missing",
         )
 
@@ -216,7 +216,7 @@ def render_admin_panel():
             sentiment_model_path = st.text_input(
                 "Sentiment Checkpoint Path",
                 placeholder=f"No sentiment checkpoint found for {domain}",
-                key=f"admin_sentiment_path_manual_{domain}",
+                key=f"admin_sentiment_path_manual_{domain}_{sentiment_backend}",
             )
             st.warning(
                 f"No existing sentiment checkpoint was discovered for {domain}."
@@ -269,7 +269,7 @@ def render_training_experiments():
     with st.container(border=True):
         st.markdown("**Local Training**")
         st.write(
-            "CRF aspect extraction and Sentiment V0 classification "
+            "Local training supports CRF aspect extraction and Sentiment V0 classification (BiLSTM & DistilBERT are trained on Colab/GPU and imported). "
             "can be executed through this application."
         )
 
@@ -453,9 +453,9 @@ def render_admin_dashboard():
             sentiment_exists = bool(
                 sentiment_path
                 and (
-                    (PROJECT_ROOT / sentiment_path).is_file()
+                    (PROJECT_ROOT / sentiment_path).exists()
                     if not Path(sentiment_path).is_absolute()
-                    else Path(sentiment_path).is_file()
+                    else Path(sentiment_path).exists()
                 )
             )
 

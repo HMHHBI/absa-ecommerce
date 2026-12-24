@@ -225,37 +225,37 @@ if user_page == "Single Review":
                                 int(counts.get(label, 0)),
                             )
 
-                    st.markdown("#### Detected Aspects")
-
-                    results_df = pd.DataFrame(aspects).rename(
-                        columns={
-                            "term": "Aspect",
-                            "from": "Start Offset",
-                            "to": "End Offset",
-                            "sentiment": "Sentiment",
-                        }
+                    tab_table, tab_cards = st.tabs(
+                        ["Aspect Table", "Highlight Cards"]
                     )
 
-                    st.dataframe(
-                        results_df,
-                        width="stretch",
-                        hide_index=True,
-                    )
+                    with tab_table:
+                        results_df = pd.DataFrame(aspects).rename(
+                            columns={
+                                "term": "Aspect",
+                                "from": "Start Offset",
+                                "to": "End Offset",
+                                "sentiment": "Sentiment",
+                            }
+                        )
+                        st.dataframe(
+                            results_df,
+                            width="stretch",
+                            hide_index=True,
+                        )
 
-                    st.markdown("#### Aspect-Level Breakdown")
-
-                    aspect_columns = st.columns(3)
-
-                    for index, aspect in enumerate(aspects):
-                        with aspect_columns[index % 3]:
-                            with st.container(border=True):
-                                st.markdown(f"**{aspect['term']}**")
-                                st.write(
-                                    aspect["sentiment"].capitalize()
-                                )
-                                st.caption(
-                                    f"Characters {aspect['from']}–{aspect['to']}"
-                                )
+                    with tab_cards:
+                        aspect_columns = st.columns(3)
+                        for index, aspect in enumerate(aspects):
+                            with aspect_columns[index % 3]:
+                                with st.container(border=True):
+                                    st.markdown(f"**{aspect['term']}**")
+                                    st.write(
+                                        aspect["sentiment"].capitalize()
+                                    )
+                                    st.caption(
+                                        f"Characters {aspect['from']}–{aspect['to']}"
+                                    )
 
             except Exception as error:
                 st.error(f"Analysis failed: {error}")

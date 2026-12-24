@@ -214,7 +214,7 @@ def load_active_model_metadata(domain):
             f"Active aspect checkpoint not found: {aspect_checkpoint}"
         )
 
-    if not sentiment_checkpoint.is_file():
+    if not sentiment_checkpoint.exists():
         raise FileNotFoundError(
             f"Active sentiment checkpoint not found: {sentiment_checkpoint}"
         )

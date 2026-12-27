@@ -170,7 +170,7 @@ def render_highlighted_review(review_text: str, aspects: list[dict]) -> str:
     parts.append(html.escape(review_text[cursor:]))
     return (
         '<div style="line-height:2.0;font-size:1.05rem;padding:12px 14px;'
-        'border:1px solid #e2e8f0;border-radius:10px;background:#ffffff;">'
+        'border:1px solid rgba(148, 163, 184, 0.35);border-radius:10px;background:rgba(148, 163, 184, 0.08);">'
         + "".join(parts)
         + "</div>"
     )
@@ -323,7 +323,7 @@ if user_page == "Single Review":
                     st.subheader("Analysis Results")
                     st.markdown(build_review_summary(aspects))
                     st.markdown(
-                        render_highlighted_review(review_text, aspects),
+                        render_highlighted_review(review.strip(), aspects),
                         unsafe_allow_html=True,
                     )
                     st.write("")
